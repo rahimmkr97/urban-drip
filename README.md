@@ -46,5 +46,5 @@ If two phones edit the same model at the exact same moment, the last save wins.
 
 ## Orders & returns
 - **Orders** lists every ZR Express order with its exact ZR status (Not shipped yet, Ready to ship, Shipped, Delivered, Returning, Returned). While the app is open it checks ZR every minute; new orders get a blue outline and a badge.
-- Products found in your ZR orders are added to **Stock** automatically at 0 pairs (model name + size are read from the product name, e.g. "Air Force 1 blanc 42"). Enter your real counts afterwards. A size that shows a negative number means pairs were ordered before you entered stock for it.
+- Products from your ZR orders: the first fetch opens a review screen listing each product with its model name and size, so you can fix or untick lines before adding them to Stock at 0 pairs (Settings → "Review products from my ZR orders" opens it again). Delivery fees and remarks are ignored. Products in later orders are added automatically. A negative size count means pairs were ordered before you entered stock for it.
 - **Returns** lists parcels ZR has returned or is sending back. Tap **Scan a returned parcel**, point the camera at the QR code on the ZR label, and confirm: the pair goes back into stock. You can also type the tracking number.
