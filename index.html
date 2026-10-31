@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shoe Stock</title>
+<meta name="theme-color" content="#16130f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{
+  --bg:#f4f1ec;--card:#fff;--ink:#16130f;--mute:#7a7268;--line:#e6e0d6;
+  --acc:#e8551f;--acc2:#ffe7dc;--ok:#1f8a4c;--okb:#dcf3e5;--warn:#b7791f;--warnb:#fdf0d5;
+  --bad:#c0392b;--badb:#fbe1de;--blue:#2563c9;--blueb:#e0eafb;--shadow:0 1px 2px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#12100d;--card:#1d1a16;--ink:#f3eee7;--mute:#a39a8e;--line:#2e2a24;
+  --acc:#ff6a33;--acc2:#3a2216;--ok:#47c27c;--okb:#173323;--warn:#e0a84a;--warnb:#3a2c12;
+  --bad:#ff6b5c;--badb:#3b1a17;--blue:#6aa0ff;--blueb:#172540;--shadow:none}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 16px 8px}
+h1{margin:0;font-size:22px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+h1 small{font-size:12px;font-weight:500;color:var(--mute);margin-left:auto}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.stat{background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.stat b{display:block;font-size:22px;letter-spacing:-.02em}
+.stat span{font-size:12px;color:var(--mute)}
+main{padding:4px 16px calc(96px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--mute);padding:10px 0 8px;font:600 11px system-ui;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative}
+nav button svg{width:22px;height:22px}
+nav button.on{color:var(--acc)}
+nav .badge{position:absolute;top:4px;left:calc(50% + 6px);background:var(--bad);color:#fff;border-radius:9px;font-size:10px;padding:1px 5px}
+.row{display:flex;gap:8px;align-items:center}
+.search{flex:1;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:11px 12px;font-size:15px}
+.btn{border:0;border-radius:12px;padding:11px 14px;font:600 14px system-ui;background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.acc{background:var(--acc);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{padding:7px 10px;font-size:13px;border-radius:10px}
+.btn.okb{background:var(--okb);color:var(--ok)}.btn.badb{background:var(--badb);color:var(--bad)}.btn.warnb{background:var(--warnb);color:var(--warn)}
+.btn:disabled{opacity:.5}
+.list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.card{background:var(--card);border-radius:16px;padding:12px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.model{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.ph{width:64px;height:64px;border-radius:12px;background:var(--acc2);flex:none;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:28px}
+.mname{font-weight:700;font-size:16px}
+.msub{color:var(--mute);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.chip{font-size:12px;border-radius:8px;padding:3px 7px;background:var(--bg);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.chip b{font-weight:700}
+.chip.zero{opacity:.45}.chip.neg{background:var(--badb);color:var(--bad);border-color:transparent}
+.total{margin-left:auto;text-align:right;font-weight:800;font-size:20px}
+.total span{display:block;font-size:11px;font-weight:500;color:var(--mute)}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:2px;scrollbar-width:none}
+.tabs button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:7px 12px;font:600 13px system-ui}
+.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pill{display:inline-block;white-space:nowrap;flex:none;font-size:11px;font-weight:700;border-radius:7px;padding:2px 7px;text-transform:uppercase;letter-spacing:.03em}
+.p-pending{background:var(--blueb);color:var(--blue)}.p-out{background:var(--warnb);color:var(--warn)}
+.p-delivered{background:var(--okb);color:var(--ok)}.p-toReturn{background:var(--badb);color:var(--bad)}
+.p-received{background:var(--bg);color:var(--mute);border:1px solid var(--line)}.p-unknown{background:var(--bg);color:var(--mute)}
+.ship .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.ship .t{font-weight:700}
+.ship .meta{font-size:13px;color:var(--mute);margin-top:3px}
+.ship .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.warnline{font-size:13px;color:var(--bad);margin-top:6px;font-weight:600}
+.empty{text-align:center;color:var(--mute);padding:40px 10px}
+.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:none}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--card);border-radius:20px 20px 0 0;max-height:92vh;overflow:auto;padding:16px 16px calc(20px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .22s ease;max-width:720px;margin:0 auto}
+.sheet.open{transform:none}
+.sheet h2{margin:0 0 12px;font-size:19px;display:flex;align-items:center}
+.sheet h2 .x{margin-left:auto;border:0;background:var(--bg);color:var(--ink);width:32px;height:32px;border-radius:16px;font-size:18px}
+label{display:block;font-size:12px;font-weight:600;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:10px;font-size:15px;font-family:inherit}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sizes{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:6px}
+.sz{border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;background:var(--bg)}
+.sz .n{font-weight:800;font-size:15px}
+.sz .q{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+.sz .q button{width:28px;height:28px;border-radius:8px;border:0;background:var(--card);color:var(--ink);font-size:17px;font-weight:700}
+.sz .q span{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.sz .ship-b{margin-top:6px;width:100%;border:0;border-radius:8px;padding:5px;font:600 11px system-ui;background:var(--acc2);color:var(--acc)}
+.sz .rm{font-size:11px;color:var(--mute);background:none;border:0;margin-top:4px}
+.hint{font-size:13px;color:var(--mute);margin:8px 0}
+.box{background:var(--bg);border-radius:12px;padding:12px;margin-top:10px;font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+.fab{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:7;width:56px;height:56px;border-radius:28px;border:0;background:var(--acc);color:#fff;font-size:30px;box-shadow:0 6px 18px rgba(232,85,31,.4)}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s .7s linear infinite;vertical-align:-2px}
+@keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>👟 Shoe Stock <small id="syncInfo"></small></h1>
+  <div class="stats">
+    <div class="stat"><b id="stPairs">0</b><span>pairs in stock</span></div>
+    <div class="stat"><b id="stOut">0</b><span>out for delivery</span></div>
+    <div class="stat"><b id="stRet">0</b><span>to be returned</span></div>
+  </div>
+</header>
+
+<main id="view"></main>
+
+<button class="fab" id="fab" aria-label="Add">+</button>
+
+<nav>
+  <button data-tab="stock" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>Stock</button>
+  <button data-tab="ships"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 6h13v10H1z"/><path d="M14 9h4l4 4v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg>Deliveries<span class="badge" id="navBadge" hidden></span></button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Settings</button>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= storage (IndexedDB, falls back to localStorage) ================= */
+const DBN='shoe-stock', STORE='kv';
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open(DBN,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function load(){
+  try{const db=await idb();return await new Promise(r=>{const q=db.transaction(STORE).objectStore(STORE).get('state');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}
+  catch(e){try{return JSON.parse(localStorage.getItem('shoe-state'))}catch(_){return null}}
+}
+let saveT;
+function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{
+  try{const db=await idb();db.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')}
+  catch(e){try{localStorage.setItem('shoe-state',JSON.stringify(S))}catch(_){toast('Could not save!')}}
+},150)}
+
+/* ================= state ================= */
+let S={models:[],ships:[],settings:{apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const model=id=>S.models.find(m=>m.id===id);
+const sortSizes=o=>Object.keys(o).sort((a,b)=>parseFloat(a)-parseFloat(b)||a.localeCompare(b));
+const CAT={pending:'Waiting pickup',out:'Out for delivery',delivered:'Delivered',toReturn:'To be returned',received:'Back in stock',unknown:'Unknown'};
+
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
+
+/* ================= stock accounting ================= */
+// A shipment "takes" its pair(s) out of stock once it is linked to a model+size.
+// Cancelled/returned parcels stay out of stock until you tap "Received back".
+function take(sh){
+  if(sh.legacy||sh.stockTaken||!sh.modelId||!sh.size||sh.cat==='received')return;
+  const m=model(sh.modelId);if(!m)return;
+  m.sizes[sh.size]=(m.sizes[sh.size]||0)-(sh.qty||1);sh.stockTaken=true;
+}
+function giveBack(sh){
+  if(!sh.stockTaken)return;
+  const m=model(sh.modelId);if(m)m.sizes[sh.size]=(m.sizes[sh.size]||0)+(sh.qty||1);
+  sh.stockTaken=false;
+}
+function setCat(sh,cat,note){
+  if(sh.cat===cat)return;
+  sh.history=sh.history||[];sh.history.push({at:Date.now(),cat,note:note||''});
+  sh.cat=cat;sh.updatedAt=Date.now();
+}
+function receiveBack(sh){
+  if(sh.stockTaken)giveBack(sh);
+  else if(sh.legacy&&sh.modelId&&sh.size){const m=model(sh.modelId);if(m)m.sizes[sh.size]=(m.sizes[sh.size]||0)+(sh.qty||1)}
+  setCat(sh,'received','Pair returned to stock')}
+
+/* ================= ZR Express ================= */
+function norm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[\s_\-]+/g,'')}
+function mapZR(name){
+  const n=norm(name);
+  if(!n)return'unknown';
+  if(/^(commanderecue|orderreceived|enpreparation|pending|created|nouveau|new|averifier|enattente)$/.test(n))return'pending';
+  if(/^(pretaexpedier|readytodispatch|pasencoreexpedie|pasencoreramasse)/.test(n))return'pending';
+  if(/(annul|cancel|supprim|deleted|refus|retour|return|echangeechoue|abandon)/.test(n))return'toReturn';
+  if(/(livre|delivered|encaiss|paid|paye)/.test(n)&&!/nonlivre|notdelivered|echec|failed/.test(n))return'delivered';
+  if(/(transit|outfordelivery|sortie?enlivraison|enlivraison|hub|transfer|dispatch|expedie|ramasse|pickedup|attempt|tentative|echec|failed|station|centre|wilaya|confirmeaubureau|bureau|alert|reporte|postpone|livreur|ondelivery)/.test(n))return'out';
+  return'unknown';
+}
+function apiBase(){
+  const s=S.settings;
+  if(s.mode==='direct')return p=>'https://api.zrexpress.app/api/v1/'+p;
+  const base=(s.proxyUrl||'').trim().replace(/\/+$/,'')||'';
+  return p=>(base||'')+'/api/zr?path='+encodeURIComponent(p);
+}
+async function zr(path,body){
+  const s=S.settings;
+  if(!s.apiKey||!s.tenant)throw new Error('Add your ZR Express API key and tenant ID in Settings first.');
+  const r=await fetch(apiBase()(path),{method:body?'POST':'GET',headers:{'X-Api-Key':s.apiKey.trim(),'X-Tenant':s.tenant.trim(),'Accept':'application/json','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const txt=await r.text();let j;try{j=JSON.parse(txt)}catch(_){j={raw:txt}}
+  if(!r.ok){const msg=j.detail||j.title||j.message||(j.errors&&JSON.stringify(j.errors))||txt.slice(0,200)||('HTTP '+r.status);const e=new Error('ZR Express: '+msg+' ('+r.status+')');e.data=j;throw e}
+  return j;
+}
+function parcelsOf(d){return d.items||d.data||d.results||d.parcels||d.value||(Array.isArray(d)?d:[])}
+function readParcel(p){
+  const prods=(p.orderedProducts||p.products||[]).map(x=>({name:x.productName||x.name||'',qty:Number(x.quantity)||1,sku:x.productSku||x.sku||''}));
+  if(!prods.length)prods.push({name:p.description||p.productName||'',qty:1,sku:''});
+  const addr=p.deliveryAddress||{};
+  return{
+    zrId:p.id||'',tracking:p.trackingNumber||p.tracking||p.id,
+    state:(p.state&&(p.state.name||p.state.description))||p.stateName||p.lastStateName||(typeof p.status==='string'?p.status:'')||'',
+    customer:(p.customer&&p.customer.name)||p.customerName||'',
+    phone:(p.customer&&p.customer.phone&&(p.customer.phone.number1||p.customer.phone))||'',
+    city:[addr.districtTerritoryName||addr.district||addr.districtName,addr.cityTerritoryName||addr.city||addr.cityName].filter(Boolean).join(', '),
+    amount:p.amount||p.totalAmount||'',created:p.createdAt||p.created||'',prods
+  };
+}
+function guessMatch(text){
+  const t=norm(text);let best=null,bestLen=0;
+  for(const m of S.models){
+    const keys=[m.name,...String(m.keywords||'').split(',')].map(norm).filter(k=>k.length>1);
+    for(const k of keys)if(t.includes(k)&&k.length>bestLen){best=m;bestLen=k.length}
+  }
+  let size='';
+  const nums=(String(text).match(/\b\d{2}(?:[.,]5)?\b/g)||[]).map(x=>x.replace(',','.')).filter(x=>parseFloat(x)>=16&&parseFloat(x)<=50);
+  if(best){size=nums.find(n=>n in best.sizes)||nums[nums.length-1]||''}
+  return{modelId:best?best.id:'',size};
+}
+let syncing=false;
+async function sync(silent){
+  if(syncing)return;syncing=true;render();
+  let added=0,changed=0,flagged=0,pages=0;const first=!S.settings.countFrom;
+  try{
+    const seen=new Set();
+    for(let page=1;page<=30;page++){
+      const d=await zr('parcels/search',{pageNumber:page,pageSize:100});
+      const items=parcelsOf(d);pages++;
+      for(const raw of items){
+        const p=readParcel(raw);const cat=mapZR(p.state);
+        p.prods.forEach((pr,i)=>{
+          const key=p.tracking+'#'+i;seen.add(key);
+          let sh=S.ships.find(s=>s.key===key);
+          if(!sh){
+            const g=guessMatch(pr.name+' '+pr.sku);
+            sh={id:uid(),key,source:'zr',tracking:p.tracking,zrId:p.zrId,product:pr.name,qty:pr.qty,modelId:g.modelId,size:g.size,
+                customer:p.customer,phone:p.phone,city:p.city,amount:p.amount,zrState:p.state,cat:'',stockTaken:false,legacy:first,createdAt:Date.parse(p.created)||Date.now(),history:[]};
+            S.ships.push(sh);setCat(sh,cat,p.state);take(sh);added++;
+            if(cat==='toReturn')flagged++;
+          }else{
+            Object.assign(sh,{customer:p.customer||sh.customer,phone:p.phone||sh.phone,city:p.city||sh.city,amount:p.amount||sh.amount,zrId:p.zrId||sh.zrId});
+            if(sh.zrState!==p.state){
+              sh.zrState=p.state;
+              if(sh.cat!=='received'){const was=sh.cat;setCat(sh,cat,p.state);changed++;if(cat==='toReturn'&&was!=='toReturn')flagged++}
+            }
+          }
+        });
+      }
+      const more=d.hasNext??d.hasNextPage??(d.totalPages?page<d.totalPages:(d.totalCount?page*100<d.totalCount:items.length===100));
+      if(!more||!items.length)break;
+    }
+    S.settings.lastSync=Date.now();if(first)S.settings.countFrom=Date.now();save();
+    if(!silent||added||changed)toast(`ZR Express: ${added} new, ${changed} updated`+(flagged?` · ${flagged} to be returned`:''));
+  }catch(e){
+    console.error(e);
+    if(!silent)toast(e.message.length>120?e.message.slice(0,120)+'…':e.message);
+    S.settings.lastError=e.message+(e.data?'\n'+JSON.stringify(e.data).slice(0,600):'');save();
+  }finally{syncing=false;render()}
+}
+
+/* ================= views ================= */
+let tab='stock',q='',shipFilter='out';
+
+function render(){
+  // stats
+  let pairs=0;S.models.forEach(m=>Object.values(m.sizes).forEach(v=>pairs+=Math.max(0,v)));
+  const out=S.ships.filter(s=>s.cat==='out'||s.cat==='pending').reduce((a,s)=>a+(s.qty||1),0);
+  const ret=S.ships.filter(s=>s.cat==='toReturn').reduce((a,s)=>a+(s.qty||1),0);
+  const unl=S.ships.filter(s=>!s.modelId&&s.cat!=='received').length;
+  $('#stPairs').textContent=pairs;$('#stOut').textContent=out;$('#stRet').textContent=ret;
+  const nb=$('#navBadge');nb.hidden=!(ret+unl);nb.textContent=ret+unl;
+  const ls=S.settings.lastSync;
+  $('#syncInfo').innerHTML=syncing?'<span class="spin"></span> syncing':(ls?'ZR synced '+ago(ls):'');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  $('#fab').style.display=tab==='settings'?'none':'';
+  $('#view').innerHTML=tab==='stock'?vStock():tab==='ships'?vShips():vSettings();
+  if(tab==='stock'){const i=$('#q');if(i){i.value=q;i.oninput=e=>{q=e.target.value;$('#mlist').innerHTML=modelCards()}}}
+}
+function ago(t){const s=(Date.now()-t)/1000;if(s<60)return'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';return Math.round(s/86400)+' d ago'}
+
+function vStock(){
+  return `<div class="row"><input class="search" id="q" placeholder="Search models…" autocomplete="off"></div>
+  <div class="list" id="mlist">${modelCards()}</div>`;
+}
+function modelCards(){
+  const t=norm(q);
+  const ms=S.models.filter(m=>!t||norm(m.name+m.ref+m.color+m.keywords).includes(t));
+  if(!S.models.length)return`<div class="empty"><b>No models yet</b>Tap + to add your first shoe model with its sizes and quantities.</div>`;
+  if(!ms.length)return`<div class="empty">No model matches “${esc(q)}”.</div>`;
+  return ms.map(m=>{
+    const tot=Object.values(m.sizes).reduce((a,v)=>a+Math.max(0,v),0);
+    const out=S.ships.filter(s=>s.modelId===m.id&&(s.cat==='out'||s.cat==='pending')).reduce((a,s)=>a+(s.qty||1),0);
+    return`<div class="card model" onclick="openModel('${m.id}')">
+      ${m.photo?`<img class="ph" src="${m.photo}" alt="">`:`<div class="ph">👟</div>`}
+      <div style="flex:1;min-width:0">
+        <div class="mname">${esc(m.name)}</div>
+        <div class="msub">${esc([m.ref,m.color,m.price?m.price+' DA':''].filter(Boolean).join(' · '))}${out?` · <span style="color:var(--warn)">${out} out</span>`:''}</div>
+        <div class="chips">${sortSizes(m.sizes).map(k=>`<span class="chip ${m.sizes[k]<0?'neg':m.sizes[k]===0?'zero':''}">${esc(k)} · <b>${m.sizes[k]}</b></span>`).join('')||'<span class="msub">No sizes</span>'}</div>
+      </div>
+      <div class="total">${tot}<span>pairs</span></div></div>`}).join('');
+}
+
+function vShips(){
+  const counts={};S.ships.forEach(s=>counts[s.cat]=(counts[s.cat]||0)+1);
+  const unl=S.ships.filter(s=>!s.modelId&&s.cat!=='received').length;
+  const f=[['out','Out for delivery',(counts.out||0)+(counts.pending||0)],['toReturn','To be returned',counts.toReturn||0],['unlinked','Needs linking',unl],['delivered','Delivered',counts.delivered||0],['received','Back in stock',counts.received||0],['all','All',S.ships.length]];
+  let list=S.ships.filter(s=>shipFilter==='all'?true:shipFilter==='out'?(s.cat==='out'||s.cat==='pending'||s.cat==='unknown'):shipFilter==='unlinked'?(!s.modelId&&s.cat!=='received'):s.cat===shipFilter);
+  list.sort((a,b)=>(b.updatedAt||b.createdAt)-(a.updatedAt||a.createdAt));
+  const zrOk=S.settings.apiKey&&S.settings.tenant;
+  return`<div class="row">
+    <button class="btn acc" style="flex:1" onclick="sync()" ${syncing?'disabled':''}>${syncing?'<span class="spin"></span> Fetching…':'↻ Fetch orders from ZR Express'}</button></div>
+    ${!zrOk?`<div class="hint">Add your ZR Express API key in <a href="#" onclick="go('settings');return false">Settings</a> to fetch orders automatically.</div>`:''}
+    <div class="tabs">${f.map(([k,l,c])=>`<button class="${shipFilter===k?'on':''}" onclick="shipFilter='${k}';render()">${l}${c?` · ${c}`:''}</button>`).join('')}</div>
+    <div class="list">${list.length?list.map(shipCard).join(''):`<div class="empty"><b>Nothing here</b>${shipFilter==='toReturn'?'No cancelled or returned parcels waiting.':'Orders you fetch from ZR Express or ship by hand appear here.'}</div>`}</div>`;
+}
+function shipCard(s){
+  const m=model(s.modelId);
+  const title=m?`${esc(m.name)} · size ${esc(s.size||'?')}${s.qty>1?' ×'+s.qty:''}`:`<span style="color:var(--bad)">${esc(s.product||'Unlinked parcel')}</span>`;
+  let acts='';
+  if(s.cat==='toReturn')acts+=`<button class="btn sm okb" onclick="act('${s.id}','recv')">✓ Received back – restock</button>`;
+  if(s.cat==='out'||s.cat==='pending'||s.cat==='unknown'){
+    acts+=`<button class="btn sm okb" onclick="act('${s.id}','del')">Delivered</button><button class="btn sm badb" onclick="act('${s.id}','ret')">Cancelled / returning</button>`;
+  }
+  acts+=`<button class="btn sm ghost" onclick="openShip('${s.id}')">${m?'Details':'Link to model'}</button>`;
+  return`<div class="card ship"><div class="top"><div><div class="t">${title}</div>
+    <div class="meta">${esc([s.customer,s.city].filter(Boolean).join(' · '))}</div>
+    <div class="meta">${s.tracking?'#'+esc(s.tracking):'Manual'}${s.zrState?' · ZR: '+esc(s.zrState):''}${s.amount?' · '+esc(s.amount)+' DA':''}</div></div>
+    <span class="pill p-${s.cat}">${CAT[s.cat]||s.cat}</span></div>
+    ${!m&&s.cat!=='received'?`<div class="warnline">Not linked to a model — stock not updated yet.</div>`:''}
+    <div class="acts">${acts}</div></div>`;
+}
+function act(id,a){
+  const s=S.ships.find(x=>x.id===id);if(!s)return;
+  if(a==='recv'){receiveBack(s);toast(s.modelId?'Pair added back to stock':'Marked as received')}
+  if(a==='del'){setCat(s,'delivered','Marked by hand');toast('Marked delivered')}
+  if(a==='ret'){setCat(s,'toReturn','Marked by hand');toast('Moved to “To be returned”')}
+  save();render();
+}
+
+function vSettings(){
+  const s=S.settings;
+  return`<div class="card">
+    <div class="mname">ZR Express connection</div>
+    <div class="hint">In your ZR Express dashboard, open your account settings → API, create an API key and copy your Tenant ID.</div>
+    <label>API key (X-Api-Key)</label><input id="sKey" value="${esc(s.apiKey)}" autocomplete="off" type="password">
+    <label>Tenant ID (X-Tenant)</label><input id="sTen" value="${esc(s.tenant)}" autocomplete="off">
+    <label>Connection</label>
+    <select id="sMode"><option value="proxy" ${s.mode!=='direct'?'selected':''}>Through the app's relay (recommended)</option><option value="direct" ${s.mode==='direct'?'selected':''}>Direct to api.zrexpress.app</option></select>
+    <label>Relay address (leave empty if the app is hosted on Vercel)</label><input id="sProxy" value="${esc(s.proxyUrl)}" placeholder="https://your-app.vercel.app">
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px"><input type="checkbox" id="sAuto" style="width:auto" ${s.autoSync?'checked':''}> Fetch ZR orders automatically when I open the app</label>
+    <div class="row" style="margin-top:12px"><button class="btn acc" onclick="saveSettings(true)">Save &amp; test</button><button class="btn ghost" onclick="saveSettings(false)">Save</button></div>
+    <div id="testOut"></div>
+    ${s.lastError?`<div class="box"><b>Last error</b><pre>${esc(s.lastError)}</pre></div>`:''}
+  </div>
+  <div class="card" style="margin-top:12px">
+    <div class="mname">Backup</div>
+    <div class="hint">Your data lives only on this phone. Export a backup now and then, or to move to another phone.</div>
+    <div class="row"><button class="btn ghost" onclick="exportData()">⬇ Export backup</button>
+    <label class="btn ghost" style="margin:0;color:var(--ink);font-size:14px">⬆ Import<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0])"></label></div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <div class="mname">How stock is counted</div>
+    <div class="hint" style="margin-bottom:0">• Shipping a pair (or fetching a ZR order linked to a model) removes it from stock.<br>• Delivered: it stays sold.<br>• Cancelled / returned on ZR: it goes to <b>To be returned</b>. When the pair is physically back, tap <b>Received back</b> and it is added to stock again.<br>• The <b>first</b> fetch imports your existing ZR orders as history only (your current counts already exclude them). Returns of those old orders are still added back when you tap <b>Received back</b>.<br>• ZR orders are matched to a model by its name or keywords, and the size by a number in the product name (e.g. “Air Max 42”). Unmatched orders show under <b>Needs linking</b>.</div>
+  </div>`;
+}
+async function saveSettings(test){
+  Object.assign(S.settings,{apiKey:$('#sKey').value.trim(),tenant:$('#sTen').value.trim(),mode:$('#sMode').value,proxyUrl:$('#sProxy').value.trim(),autoSync:$('#sAuto').checked});
+  save();
+  if(!test)return toast('Saved');
+  const o=$('#testOut');o.innerHTML='<div class="box"><span class="spin"></span> Testing…</div>';
+  try{const d=await zr('parcels/search',{pageNumber:1,pageSize:5});const it=parcelsOf(d);
+    S.settings.lastError='';save();
+    o.innerHTML=`<div class="box" style="color:var(--ok)"><b>Connected ✓</b> — ${d.totalCount??it.length} parcel(s) found.${it[0]?`<br><span style="color:var(--mute)">Latest: ${esc(readParcel(it[0]).tracking)} · ${esc(readParcel(it[0]).state)}</span>`:''}</div>`;
+  }catch(e){o.innerHTML=`<div class="box" style="color:var(--bad)"><b>Failed</b><pre>${esc(e.message)}\n${e.data?esc(JSON.stringify(e.data).slice(0,500)):''}</pre>${S.settings.mode==='direct'?'Try “Through the app\'s relay”.':''}</div>`}
+}
+function exportData(){
+  const b=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download='shoe-stock-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();
+}
+async function importData(f){
+  if(!f)return;try{const d=JSON.parse(await f.text());if(!d.models||!d.ships)throw 0;
+    if(!confirm('Replace all data on this phone with this backup?'))return;S=d;save();render();toast('Backup restored')}catch(_){toast('Not a valid backup file')}
+}
+
+/* ================= sheets ================= */
+function sheet(html){$('#sheet').innerHTML=html;$('#scrim').style.display='block';requestAnimationFrame(()=>$('#sheet').classList.add('open'))}
+function closeSheet(){$('#sheet').classList.remove('open');$('#scrim').style.display='none';render()}
+$('#scrim').onclick=closeSheet;
+
+let edit=null;
+function openModel(id){
+  const m=id?model(id):null;
+  edit=m?JSON.parse(JSON.stringify(m)):{id:uid(),name:'',ref:'',color:'',price:'',keywords:'',photo:'',sizes:{},isNew:true};
+  drawModel();
+}
+function drawModel(){
+  const m=edit;
+  sheet(`<h2>${m.isNew?'New model':'Edit model'}<button class="x" onclick="closeSheet()">×</button></h2>
+  <div class="row" style="align-items:flex-start">
+    <label style="margin:0;cursor:pointer">${m.photo?`<img class="ph" style="width:84px;height:84px" src="${m.photo}">`:`<div class="ph" style="width:84px;height:84px;font-size:13px;color:var(--acc);text-align:center">📷<br>Photo</div>`}
+      <input type="file" accept="image/*" hidden onchange="setPhoto(this.files[0])"></label>
+    <div style="flex:1"><label style="margin-top:0">Model name *</label><input id="mName" value="${esc(m.name)}" placeholder="e.g. Nike Air Force 1">
+    <div class="grid2"><div><label>Reference</label><input id="mRef" value="${esc(m.ref)}"></div><div><label>Color</label><input id="mCol" value="${esc(m.color)}"></div></div></div>
+  </div>
+  <div class="grid2"><div><label>Sale price (DA)</label><input id="mPrice" inputmode="numeric" value="${esc(m.price)}"></div>
+  <div><label>ZR product keywords</label><input id="mKw" value="${esc(m.keywords)}" placeholder="af1, air force"></div></div>
+  <label>Sizes &amp; quantities</label>
+  <div class="sizes">${sortSizes(m.sizes).map(k=>`<div class="sz"><div class="n">${esc(k)}</div>
+    <div class="q"><button onclick="bump('${esc(k)}',-1)">−</button><span>${m.sizes[k]}</span><button onclick="bump('${esc(k)}',1)">+</button></div>
+    ${m.isNew?'':`<button class="ship-b" onclick="shipPair('${esc(k)}')">Ship a pair</button>`}
+    <button class="rm" onclick="rmSize('${esc(k)}')">remove</button></div>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><input id="newSize" placeholder="Size, e.g. 42 or 38-44" style="flex:1"><button class="btn sm ghost" style="padding:10px 12px" onclick="addSize()">Add size</button></div>
+  <div class="row" style="margin-top:16px"><button class="btn acc" style="flex:1" onclick="saveModel()">Save</button>
+  ${m.isNew?'':`<button class="btn badb" onclick="delModel()">Delete</button>`}</div>`);
+}
+function grab(){Object.assign(edit,{name:$('#mName').value.trim(),ref:$('#mRef').value.trim(),color:$('#mCol').value.trim(),price:$('#mPrice').value.trim(),keywords:$('#mKw').value.trim()})}
+function bump(k,d){grab();edit.sizes[k]=(edit.sizes[k]||0)+d;drawModel()}
+function rmSize(k){grab();if(edit.sizes[k]&&!confirm(`Size ${k} still has ${edit.sizes[k]} pair(s). Remove it?`))return;delete edit.sizes[k];drawModel()}
+function addSize(){
+  grab();const v=$('#newSize').value.trim().replace(',','.');if(!v)return;
+  const r=v.match(/^(\d+)\s*-\s*(\d+)$/);
+  if(r){for(let i=+r[1];i<=+r[2];i++)if(!(i in edit.sizes))edit.sizes[i]=0}else if(!(v in edit.sizes))edit.sizes[v]=0;
+  drawModel();
+}
+function setPhoto(f){
+  if(!f)return;grab();const img=new Image();img.onload=()=>{
+    const c=document.createElement('canvas'),s=320,r=Math.max(s/img.width,s/img.height);
+    c.width=c.height=s;const x=c.getContext('2d');const w=img.width*r,h=img.height*r;x.drawImage(img,(s-w)/2,(s-h)/2,w,h);
+    edit.photo=c.toDataURL('image/jpeg',.72);URL.revokeObjectURL(img.src);drawModel()};
+  img.src=URL.createObjectURL(f);
+}
+function saveModel(){
+  grab();if(!edit.name)return toast('Give the model a name');
+  const isNew=edit.isNew;delete edit.isNew;
+  const i=S.models.findIndex(m=>m.id===edit.id);if(i>=0)S.models[i]=edit;else S.models.unshift(edit);
+  // link any waiting ZR parcels that now match this model
+  let linked=0;S.ships.forEach(s=>{if(!s.modelId&&s.cat!=='received'){const g=guessMatch(s.product||'');if(g.modelId===edit.id&&g.size){s.modelId=g.modelId;s.size=g.size;take(s);linked++}}});
+  save();closeSheet();toast((isNew?'Model added':'Saved')+(linked?` · ${linked} ZR order(s) linked`:''));
+}
+function delModel(){
+  const used=S.ships.filter(s=>s.modelId===edit.id).length;
+  if(!confirm(`Delete “${edit.name}”?`+(used?` ${used} delivery record(s) will stay but become unlinked.`:'')))return;
+  S.models=S.models.filter(m=>m.id!==edit.id);S.ships.forEach(s=>{if(s.modelId===edit.id){s.modelId='';s.stockTaken=false}});save();closeSheet();
+}
+
+function shipPair(size){
+  grab();const i=S.models.findIndex(m=>m.id===edit.id);if(i>=0)S.models[i]=JSON.parse(JSON.stringify(edit));
+  const m=model(edit.id);
+  sheet(`<h2>Ship ${esc(m.name)} · ${esc(size)}<button class="x" onclick="openModel('${m.id}')">‹</button></h2>
+  <div class="hint">${m.sizes[size]>0?`${m.sizes[size]} pair(s) in stock in this size.`:'<b style="color:var(--bad)">No pairs left in this size</b> — stock will go negative.'}</div>
+  <label>Customer name</label><input id="shC"><label>Phone</label><input id="shP" inputmode="tel">
+  <div class="grid2"><div><label>Wilaya / city</label><input id="shCity"></div><div><label>Quantity</label><input id="shQ" inputmode="numeric" value="1"></div></div>
+  <label>ZR tracking number (optional — links it to the ZR order)</label><input id="shT" placeholder="e.g. DZ-AL-20261031-00145">
+  <button class="btn acc" style="width:100%;margin-top:14px" onclick="confirmShip('${m.id}','${esc(size)}')">Mark as out for delivery</button>`);
+}
+function confirmShip(mid,size){
+  const t=$('#shT').value.trim(),qty=Math.max(1,parseInt($('#shQ').value)||1);
+  let sh=t&&S.ships.find(s=>s.tracking===t);
+  if(sh){if(sh.stockTaken)giveBack(sh);sh.modelId=mid;sh.size=size;sh.qty=qty;take(sh)}
+  else{sh={id:uid(),key:t?t+'#0':'',source:'manual',tracking:t,modelId:mid,size,qty,customer:$('#shC').value.trim(),phone:$('#shP').value.trim(),city:$('#shCity').value.trim(),cat:'',stockTaken:false,createdAt:Date.now(),history:[]};
+    S.ships.push(sh);setCat(sh,'out','Shipped by hand');take(sh)}
+  save();closeSheet();toast('Pair marked out for delivery');
+}
+
+function openShip(id){
+  const s=S.ships.find(x=>x.id===id);if(!s)return;
+  const m=model(s.modelId);
+  const mOpts=S.models.map(x=>`<option value="${x.id}" ${x.id===s.modelId?'selected':''}>${esc(x.name)}${x.color?' – '+esc(x.color):''}</option>`).join('');
+  sheet(`<h2>${s.tracking?'#'+esc(s.tracking):'Delivery'}<button class="x" onclick="closeSheet()">×</button></h2>
+  ${s.product?`<div class="box"><b>ZR product:</b> ${esc(s.product)}${s.qty>1?' ×'+s.qty:''}</div>`:''}
+  <div class="box">${esc(s.customer||'—')} ${s.phone?`· <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>`:''}<br>${esc(s.city||'')}${s.amount?' · '+esc(s.amount)+' DA':''}<br>
+  Status: <span class="pill p-${s.cat}">${CAT[s.cat]}</span>${s.zrState?` · ZR: ${esc(s.zrState)}`:''}</div>
+  <label>Model</label><select id="lkM" onchange="fillSizes()"><option value="">— choose a model —</option>${mOpts}</select>
+  <div class="grid2"><div><label>Size</label><select id="lkS"></select></div><div><label>Quantity</label><input id="lkQ" inputmode="numeric" value="${s.qty||1}"></div></div>
+  <label>Status</label><select id="lkC">${Object.entries(CAT).filter(([k])=>k!=='unknown').map(([k,v])=>`<option value="${k}" ${k===s.cat?'selected':''}>${v}</option>`).join('')}</select>
+  <div class="row" style="margin-top:14px"><button class="btn acc" style="flex:1" onclick="saveShip('${s.id}')">Save</button><button class="btn badb" onclick="delShip('${s.id}')">Delete</button></div>
+  ${(s.history||[]).length?`<label>History</label><div class="box" style="margin-top:0">${s.history.slice().reverse().map(h=>`${new Date(h.at).toLocaleString()} — ${CAT[h.cat]||h.cat}${h.note?' ('+esc(h.note)+')':''}`).join('<br>')}</div>`:''}`);
+  fillSizes(s.size);
+}
+function fillSizes(sel){
+  const m=model($('#lkM').value),el=$('#lkS');
+  el.innerHTML=m?sortSizes(m.sizes).map(k=>`<option ${k==sel?'selected':''}>${esc(k)}</option>`).join(''):'<option value="">—</option>';
+}
+function saveShip(id){
+  const s=S.ships.find(x=>x.id===id);const mid=$('#lkM').value,size=$('#lkS').value,qty=Math.max(1,parseInt($('#lkQ').value)||1),cat=$('#lkC').value;
+  if(mid&&!size)return toast('Add sizes to this model first');
+  if(s.stockTaken)giveBack(s);
+  s.modelId=mid;s.size=size;s.qty=qty;
+  if(cat==='received'){setCat(s,'received','Set by hand')}else{if(s.cat==='received')s.cat='';setCat(s,cat,'Set by hand');take(s)}
+  save();closeSheet();toast('Saved');
+}
+function delShip(id){
+  const s=S.ships.find(x=>x.id===id);
+  if(!confirm('Delete this delivery record?'+(s.stockTaken&&s.cat!=='delivered'?' The pair will be put back in stock.':'')))return;
+  if(s.cat!=='delivered')giveBack(s);S.ships=S.ships.filter(x=>x.id!==id);save();closeSheet();
+}
+
+/* ================= wiring ================= */
+function go(t){tab=t;window.scrollTo(0,0);render()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
+$('#fab').onclick=()=>tab==='stock'?openModel(null):openManual();
+function openManual(){
+  if(!S.models.length)return toast('Add a model first');
+  sheet(`<h2>Ship a pair<button class="x" onclick="closeSheet()">×</button></h2>
+  <label>Model</label><select id="pm">${S.models.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>
+  <button class="btn acc" style="width:100%;margin-top:14px" onclick="openModel($('#pm').value)">Choose size →</button>`);
+}
+window.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
+function autoSync(){const s=S.settings;if(s.autoSync&&s.apiKey&&s.tenant&&navigator.onLine&&Date.now()-(s.lastSync||0)>10*60*1000)sync(true)}
+
+(async()=>{
+  const d=await load();if(d){S=d;S.settings=Object.assign({apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},d.settings||{})}
+  render();autoSync();
+  if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
