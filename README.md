@@ -16,3 +16,35 @@ In the app: Settings → paste both → "Save & test".
 ## Tips
 - Name your ZR products with the model and size (e.g. "Air Force 1 42"), or add keywords to each model, so orders link automatically.
 - Data stays on the phone. Use Settings → Export backup from time to time.
+
+## Online backup & sync (free Firebase, ~10 minutes, once)
+Keeps your stock and deliveries online and lets several phones (or your PC) share the same data.
+
+1. Go to console.firebase.google.com → **Add project** → name it e.g. `urban-drip` (Google Analytics not needed). Stay on the free **Spark** plan.
+2. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable → Save.**
+3. **Build → Firestore Database → Create database** → pick a location (europe-west is closest) → start in **production mode**.
+4. In Firestore, open the **Rules** tab, replace everything with this, then **Publish**:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```
+
+5. **Project settings (gear icon) → General → Your apps → Web (</>)** → give it a name → **Register app**. Copy the whole `const firebaseConfig = { ... }` block.
+6. In the app: **Settings → Online backup & sync** → paste the block → **Connect Firebase project** → enter an email and password → **Create account**.
+7. On any other phone: open the app, paste the same block, and **Sign in** with the same email and password. Do this before adding stock on that phone.
+
+The cloud icon at the top right shows the state: green tick = everything backed up, amber = saving, red = problem (details in Settings).
+The app keeps working offline; changes upload when the connection comes back.
+If two phones edit the same model at the exact same moment, the last save wins.
+
+## Orders & returns
+- **Orders** lists every ZR Express order with its exact ZR status (Not shipped yet, Ready to ship, Shipped, Delivered, Returning, Returned). While the app is open it checks ZR every minute; new orders get a blue outline and a badge.
+- Products found in your ZR orders are added to **Stock** automatically at 0 pairs (model name + size are read from the product name, e.g. "Air Force 1 blanc 42"). Enter your real counts afterwards. A size that shows a negative number means pairs were ordered before you entered stock for it.
+- **Returns** lists parcels ZR has returned or is sending back. Tap **Scan a returned parcel**, point the camera at the QR code on the ZR label, and confirm: the pair goes back into stock. You can also type the tracking number.

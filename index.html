@@ -39,6 +39,8 @@ header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88
 h1{margin:0;font-size:30px;font-weight:850;letter-spacing:-.035em;font-variation-settings:"wdth" 125;line-height:1}
 #syncInfo{margin-left:auto;font-size:12px;color:var(--mute);display:flex;align-items:center;gap:6px;white-space:nowrap}
 #syncInfo .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--okb)}
+.cloudb{display:inline-flex;margin-left:4px}
+textarea{resize:vertical}
 .strip{margin-top:14px;background:var(--strip);color:var(--stripink);border-radius:var(--r1);padding:14px 16px;display:grid;grid-template-columns:1.25fr 1fr 1fr;align-items:end}
 .strip div+div{border-left:1px solid rgba(255,255,255,.12);padding-left:14px}
 .strip b{display:block;font-weight:850;font-size:30px;line-height:1;letter-spacing:-.03em;font-variation-settings:"wdth" 125;font-variant-numeric:tabular-nums}
@@ -48,11 +50,12 @@ h1{margin:0;font-size:30px;font-weight:850;letter-spacing:-.035em;font-variation
 main{padding:6px 16px calc(120px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
 /* floating tab bar */
 nav{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:4px;padding:6px;border-radius:999px;background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid var(--line);box-shadow:0 12px 32px -10px rgba(15,19,32,.35)}
-nav button{border:0;background:none;color:var(--mute);height:46px;padding:0 16px;border-radius:999px;font-weight:650;font-size:13px;display:flex;align-items:center;gap:7px;position:relative;transition:background .2s,color .2s}
+nav button{border:0;background:none;color:var(--mute);height:46px;padding:0 14px;border-radius:999px;font-weight:650;font-size:13px;display:flex;align-items:center;gap:7px;position:relative;transition:background .2s,color .2s}
 nav button svg{width:21px;height:21px;flex:none}
 nav button .lb{display:none}
 nav button.on{background:var(--ink);color:var(--bg)}
 nav button.on .lb{display:inline}
+nav .badge[hidden]{display:none}
 nav .badge{position:absolute;top:5px;right:8px;background:var(--bad);color:#fff;border-radius:9px;font-size:10px;font-weight:700;min-width:17px;height:17px;padding:0 4px;display:flex;align-items:center;justify-content:center;border:2px solid var(--card)}
 .fab{position:fixed;right:max(16px,calc(50% - 344px));bottom:calc(84px + env(safe-area-inset-bottom));z-index:7;width:58px;height:58px;border-radius:20px;border:0;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 14px 28px -10px var(--acc);transition:transform .15s}
 .fab:active{transform:scale(.94)}
@@ -103,6 +106,27 @@ nav .badge{position:absolute;top:5px;right:8px;background:var(--bad);color:#fff;
 .p-pending{background:var(--blueb);color:var(--blue)}.p-out{background:var(--warnb);color:var(--warn)}
 .p-delivered{background:var(--okb);color:var(--ok)}.p-toReturn{background:var(--badb);color:var(--bad)}
 .p-received,.p-unknown{background:var(--fill);color:var(--mute)}
+.p-ready{background:var(--accs);color:var(--acc)}.p-returned{background:var(--bad);color:#fff}.p-returned::before{background:#fff}
+.ship.c-ready{border-left-color:var(--acc)}.ship.c-returned{border-left-color:var(--bad)}.ship.c-pending{border-left-color:var(--blue);border-left-style:dashed}
+.ship.isnew{box-shadow:0 0 0 2px var(--acc),var(--sh)}
+.zrs{font-size:12.5px;color:var(--mute);margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.zrs b{color:var(--ink);font-weight:650}
+.tog{display:flex!important;gap:10px;align-items:flex-start;color:var(--ink)!important;font-size:14px!important;font-weight:500!important;margin:12px 0 0!important}
+.tog input{width:20px;height:20px;flex:none;accent-color:var(--acc);margin-top:1px}
+.scanbig{padding:18px;font-size:16px}
+.scanbox{position:relative;border-radius:22px;overflow:hidden;background:#000;aspect-ratio:1/1;max-height:62vh;margin:0 auto}
+.scanbox video{width:100%;height:100%;object-fit:cover;display:block}
+.scanframe{position:absolute;inset:16%;border-radius:20px;box-shadow:0 0 0 999px rgba(0,0,0,.38);border:3px solid rgba(255,255,255,.9)}
+.scanframe::after{content:"";position:absolute;left:8%;right:8%;height:2px;background:var(--acc);box-shadow:0 0 12px var(--acc);top:10%;animation:scanl 1.8s ease-in-out infinite alternate}
+@keyframes scanl{to{top:88%}}
+.rlines{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.rline{display:flex;gap:10px;align-items:center;background:var(--fill);border-radius:var(--r2);padding:12px}
+.rline .t{font-weight:800;font-variation-settings:"wdth" 110}
+.szb{display:inline-block;background:var(--ink);color:var(--bg);border-radius:7px;padding:1px 7px;font-size:13px;margin-left:4px}
+.done{text-align:center;padding:18px 0 22px;color:var(--ok)}
+.done b{display:block;color:var(--ink);font-size:24px;font-weight:850;letter-spacing:-.02em;font-variation-settings:"wdth" 120;margin-top:10px}
+.done span{color:var(--mute);font-size:14px}
+a.btn{text-decoration:none}
 .ship{border-left:4px solid transparent}
 .ship.c-toReturn{border-left-color:var(--bad)}.ship.c-out,.ship.c-pending{border-left-color:var(--warn)}.ship.c-delivered{border-left-color:var(--ok)}
 .ship .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
@@ -156,8 +180,8 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px}
   <div class="brand"><img class="logo" src="logo.png" alt="Urban Drip"><div class="bt"><span class="store">Urban Drip</span><h1>Stock</h1></div><span id="syncInfo"></span></div>
   <div class="strip">
     <div><b id="stPairs">0</b><span>pairs in stock</span></div>
-    <div><b id="stOut">0</b><span>out for delivery</span></div>
-    <div class="ret"><b id="stRet">0</b><span>to return</span></div>
+    <div><b id="stOut">0</b><span>orders in progress</span></div>
+    <div class="ret"><b id="stRet">0</b><span>returns</span></div>
   </div>
 </div></header>
 
@@ -167,7 +191,8 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px}
 
 <nav>
   <button data-tab="stock" class="on" aria-label="Stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg><span class="lb">Stock</span></button>
-  <button data-tab="ships" aria-label="Deliveries"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6h13v10H1z"/><path d="M14 9h4l4 4v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span class="lb">Deliveries</span><span class="badge" id="navBadge" hidden></span></button>
+  <button data-tab="orders" aria-label="Orders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l2 4v13a1 1 0 01-1 1H5a1 1 0 01-1-1V7z"/><path d="M4 7h16M9 11h6"/></svg><span class="lb">Orders</span><span class="badge" id="navBadge" hidden></span></button>
+  <button data-tab="returns" aria-label="Returns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg><span class="lb">Returns</span><span class="badge" id="retBadge" hidden></span></button>
   <button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--card)"/><circle cx="15" cy="12" r="2" fill="var(--card)"/><circle cx="7" cy="18" r="2" fill="var(--card)"/></svg><span class="lb">Settings</span></button>
 </nav>
 
@@ -185,18 +210,24 @@ async function load(){
 }
 let saveT;
 function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{
+  markDirty();
   try{const db=await idb();db.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')}
   catch(e){try{localStorage.setItem('shoe-state',JSON.stringify(S))}catch(_){toast('Could not save!')}}
+  pushChanges();
 },150)}
 
 /* ================= state ================= */
-let S={models:[],ships:[],settings:{apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0}};
+let S={models:[],ships:[],settings:{apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},sync:{h:{},pending:{}},cloud:null};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const zrId=k=>'zr-'+String(k).replace(/[^\w.-]/g,'_');
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const model=id=>S.models.find(m=>m.id===id);
 const sortSizes=o=>Object.keys(o).sort((a,b)=>parseFloat(a)-parseFloat(b)||a.localeCompare(b));
-const CAT={pending:'Waiting pickup',out:'Out for delivery',delivered:'Delivered',toReturn:'To be returned',received:'Back in stock',unknown:'Unknown'};
+const CAT={pending:'Not shipped yet',ready:'Ready to ship',out:'Shipped',delivered:'Delivered',toReturn:'Returning',returned:'Returned',received:'Back in stock',unknown:'Other'};
+const ACTIVE=c=>c==='pending'||c==='ready'||c==='out'||c==='unknown';
+const RET=c=>c==='toReturn'||c==='returned';
+function prettyState(t){t=String(t||'').trim();if(!t)return'';if(/[_]/.test(t))t=t.replace(/_+/g,' ');else if(/[a-z][A-Z]/.test(t))t=t.replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase();return t.charAt(0).toUpperCase()+t.slice(1)}
 
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
 
@@ -228,11 +259,13 @@ function norm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[�
 function mapZR(name){
   const n=norm(name);
   if(!n)return'unknown';
-  if(/^(commanderecue|orderreceived|enpreparation|pending|created|nouveau|new|averifier|enattente)$/.test(n))return'pending';
-  if(/^(pretaexpedier|readytodispatch|pasencoreexpedie|pasencoreramasse)/.test(n))return'pending';
+  // return finished: the parcel is back with you / at your ZR agency
+  if(/(retourne?e?s?(au|a)?(vendeur|fournisseur|expediteur|marchand|client)|returnedto(supplier|sender|seller|merchant|vendor)|retourrecu|retourre(c|ç)u|returnreceived|retourlivre|retourvalide|retourtermine|rendu|retourpaye|retourremis|returncompleted|returned$)/.test(n))return'returned';
   if(/(annul|cancel|supprim|deleted|refus|retour|return|echangeechoue|abandon)/.test(n))return'toReturn';
-  if(/(livre|delivered|encaiss|paid|paye)/.test(n)&&!/nonlivre|notdelivered|echec|failed/.test(n))return'delivered';
-  if(/(transit|outfordelivery|sortie?enlivraison|enlivraison|hub|transfer|dispatch|expedie|ramasse|pickedup|attempt|tentative|echec|failed|station|centre|wilaya|confirmeaubureau|bureau|alert|reporte|postpone|livreur|ondelivery)/.test(n))return'out';
+  if(/^(pretaexpedier|pretpourexpedition|readytodispatch|readytoship|readyforpickup|pretpourramassage|pret$)/.test(n))return'ready';
+  if(/^(commanderecue|orderreceived|enpreparation|preparation|pending|created|nouveau|nouvelle|new|averifier|enattente|pasencoreexpedie|pasencoreramasse|draft|brouillon|confirme$|confirmed$)/.test(n))return'pending';
+  if(/(livre|delivered|encaiss|paid|paye)/.test(n)&&!/(nonlivre|notdelivered|echec|failed|livreur|enlivraison)/.test(n))return'delivered';
+  if(/(transit|outfordelivery|sortie?enlivraison|enlivraison|hub|transfer|dispatch|expedie|shipped|ramasse|pickedup|attempt|tentative|echec|failed|station|centre|wilaya|confirmeaubureau|bureau|alert|reporte|postpone|livreur|ondelivery|enroute|encours)/.test(n))return'out';
   return'unknown';
 }
 function apiBase(){
@@ -251,7 +284,7 @@ async function zr(path,body){
 }
 function parcelsOf(d){return d.items||d.data||d.results||d.parcels||d.value||(Array.isArray(d)?d:[])}
 function readParcel(p){
-  const prods=(p.orderedProducts||p.products||[]).map(x=>({name:x.productName||x.name||'',qty:Number(x.quantity)||1,sku:x.productSku||x.sku||''}));
+  const prods=(p.orderedProducts||p.products||[]).map(x=>({name:x.productName||x.name||'',qty:Number(x.quantity)||1,sku:x.productSku||x.sku||'',price:x.unitPrice||x.price||''}));
   if(!prods.length)prods.push({name:p.description||p.productName||'',qty:1,sku:''});
   const addr=p.deliveryAddress||{};
   return{
@@ -274,40 +307,84 @@ function guessMatch(text){
   if(best){size=nums.find(n=>n in best.sizes)||nums[nums.length-1]||''}
   return{modelId:best?best.id:'',size};
 }
+/* ----- products from ZR orders ----- */
+// "Air Force 1 blanc 42" -> model "Air Force 1 blanc", size "42"
+function parseProduct(name){
+  let t=String(name||'').replace(/\s+/g,' ').trim();
+  const re=/(?:^|[\s\-_/,(:#])(\d{2}(?:[.,]5)?)(?=$|[\s\-_/,):])/g;let m,last=null;
+  while((m=re.exec(t))){const v=parseFloat(m[1].replace(',','.'));if(v>=16&&v<=50)last=m}
+  let size='';
+  if(last){size=last[1].replace(',','.');t=(t.slice(0,last.index)+' '+t.slice(last.index+last[0].length))}
+  t=t.replace(/\b(taille|pointure|size|sz|eu)\b\.?/gi,' ').replace(/(^|\s)(t|p|n°|no)\.?(?=\s|$)/gi,' ').replace(/\s+/g,' ').replace(/^[\s\-_/,:]+|[\s\-_/,:(]+$/g,'').trim();
+  return{name:t||String(name||'').trim()||'Unnamed product',size:size||'One size'};
+}
+function ensureProduct(name,price){
+  const pp=parseProduct(name);
+  let m=S.models.find(x=>norm(x.name)===norm(pp.name)),size=pp.size,created=false;
+  if(!m){const g=guessMatch(name);if(g.modelId){m=model(g.modelId);if(g.size)size=g.size}}
+  if(!m){m={id:uid(),name:pp.name,ref:'',color:'',price:price?String(price):'',keywords:'',photo:'',sizes:{},fromZR:true};S.models.push(m);created=true}
+  if(!(size in m.sizes))m.sizes[size]=0;
+  return{modelId:m.id,size,created};
+}
+function importProducts(silent){
+  let models=0,linked=0;
+  S.ships.forEach(sh=>{
+    if(sh.modelId||sh.cat==='received'||!sh.product)return;
+    const g=ensureProduct(sh.product,sh.unitPrice);models+=g.created?1:0;
+    sh.modelId=g.modelId;sh.size=g.size;take(sh);linked++;
+  });
+  save();render();
+  if(!silent)toast(models||linked?`${models} new product(s) added to stock, ${linked} order(s) linked`:'All products from your ZR orders are already in stock');
+}
+
+/* ----- one ZR parcel -> order lines ----- */
+function upsertParcel(raw,legacy,res){
+  const p=readParcel(raw),cat=mapZR(p.state),auto=S.settings.autoImport!==false;
+  p.prods.forEach((pr,i)=>{
+    const key=p.tracking+'#'+i;
+    let sh=S.ships.find(x=>x.key===key);
+    if(!sh&&S.sync.h['ships|'+zrId(key)]==='DEL')return; // you deleted this one, keep it deleted
+    if(!sh){
+      let g=guessMatch(pr.name+' '+pr.sku);
+      if((!g.modelId||!g.size)&&auto&&pr.name){const e=ensureProduct(pr.name,pr.price);g=e;if(e.created)res.products++}
+      else if(g.modelId&&g.size){const m=model(g.modelId);if(m&&!(g.size in m.sizes))m.sizes[g.size]=0}
+      sh={id:zrId(key),key,source:'zr',tracking:p.tracking,zrId:p.zrId,product:pr.name,unitPrice:pr.price,qty:pr.qty,modelId:g.modelId,size:g.size,
+          customer:p.customer,phone:p.phone,city:p.city,amount:p.amount,zrState:p.state,cat:'',stockTaken:false,legacy:!!legacy,isNew:!legacy,
+          createdAt:Date.parse(p.created)||Date.now(),history:[]};
+      S.ships.push(sh);setCat(sh,cat,prettyState(p.state));take(sh);res.added++;
+      if(cat==='returned')res.returned++;
+    }else{
+      Object.assign(sh,{customer:p.customer||sh.customer,phone:p.phone||sh.phone,city:p.city||sh.city,amount:p.amount||sh.amount,zrId:p.zrId||sh.zrId});
+      const stateChanged=sh.zrState!==p.state;sh.zrState=p.state;
+      if(sh.cat!=='received'&&sh.cat!==cat&&(stateChanged||!sh.manual)){
+        const was=sh.cat;setCat(sh,cat,prettyState(p.state));sh.manual=false;if(stateChanged)res.changed++;
+        if(cat==='returned'&&was!=='returned')res.returned++;
+      }
+      if(!sh.modelId&&auto&&sh.product&&sh.cat!=='received'){const g=ensureProduct(sh.product,sh.unitPrice);if(g.created)res.products++;sh.modelId=g.modelId;sh.size=g.size;take(sh)}
+    }
+  });
+  return p;
+}
 let syncing=false;
 async function sync(silent){
-  if(syncing)return;syncing=true;render();
-  let added=0,changed=0,flagged=0,pages=0;const first=!S.settings.countFrom;
+  if(syncing)return;syncing=true;render.header();if(tab!=='stock'&&tab!=='settings')render();
+  const res={added:0,changed:0,returned:0,products:0};const first=!S.settings.countFrom;
   try{
-    const seen=new Set();
-    for(let page=1;page<=30;page++){
+    for(let page=1;page<=50;page++){
       const d=await zr('parcels/search',{pageNumber:page,pageSize:100});
-      const items=parcelsOf(d);pages++;
-      for(const raw of items){
-        const p=readParcel(raw);const cat=mapZR(p.state);
-        p.prods.forEach((pr,i)=>{
-          const key=p.tracking+'#'+i;seen.add(key);
-          let sh=S.ships.find(s=>s.key===key);
-          if(!sh){
-            const g=guessMatch(pr.name+' '+pr.sku);
-            sh={id:uid(),key,source:'zr',tracking:p.tracking,zrId:p.zrId,product:pr.name,qty:pr.qty,modelId:g.modelId,size:g.size,
-                customer:p.customer,phone:p.phone,city:p.city,amount:p.amount,zrState:p.state,cat:'',stockTaken:false,legacy:first,createdAt:Date.parse(p.created)||Date.now(),history:[]};
-            S.ships.push(sh);setCat(sh,cat,p.state);take(sh);added++;
-            if(cat==='toReturn')flagged++;
-          }else{
-            Object.assign(sh,{customer:p.customer||sh.customer,phone:p.phone||sh.phone,city:p.city||sh.city,amount:p.amount||sh.amount,zrId:p.zrId||sh.zrId});
-            if(sh.zrState!==p.state){
-              sh.zrState=p.state;
-              if(sh.cat!=='received'){const was=sh.cat;setCat(sh,cat,p.state);changed++;if(cat==='toReturn'&&was!=='toReturn')flagged++}
-            }
-          }
-        });
-      }
+      const items=parcelsOf(d);
+      for(const raw of items)upsertParcel(raw,first,res);
       const more=d.hasNext??d.hasNextPage??(d.totalPages?page<d.totalPages:(d.totalCount?page*100<d.totalCount:items.length===100));
       if(!more||!items.length)break;
     }
-    S.settings.lastSync=Date.now();if(first)S.settings.countFrom=Date.now();save();
-    if(!silent||added||changed)toast(`ZR Express: ${added} new, ${changed} updated`+(flagged?` · ${flagged} to be returned`:''));
+    S.settings.lastSync=Date.now();S.settings.lastError='';if(first){S.settings.countFrom=Date.now();touchSettings()}save();
+    const parts=[];
+    if(first)parts.push(`${res.added} order(s) imported`);else if(res.added)parts.push(`${res.added} new order(s)`);
+    if(res.products)parts.push(`${res.products} new product(s) added to stock`);
+    if(!first&&res.returned)parts.push(`${res.returned} parcel(s) returned by ZR`);
+    if(!first&&res.changed&&!res.added)parts.push(`${res.changed} status update(s)`);
+    if(parts.length)toast('ZR Express: '+parts.join(', '));else if(!silent)toast('ZR Express: everything is up to date');
+    if(res.added&&!first&&navigator.vibrate)navigator.vibrate([60,60,60]);
   }catch(e){
     console.error(e);
     if(!silent)toast(e.message.length>120?e.message.slice(0,120)+'…':e.message);
@@ -315,24 +392,166 @@ async function sync(silent){
   }finally{syncing=false;render()}
 }
 
-/* ================= views ================= */
-let tab='stock',q='',shipFilter='out';
+/* ================= cloud backup & sync (Firebase, free plan) ================= */
+// Each model, delivery and the settings are one Firestore document under users/{uid}/.
+// Every record carries _ts (last change time); the newest version wins on every phone.
+// Deleted records become small "deleted" markers so other phones remove them too.
+const FB=window.FB_BASE||'https://www.gstatic.com/firebasejs/10.12.2/';
+let fb=null,unsub=[],pushing=false,firstSnap={};
+const cloud={state:'off',user:null,last:0,err:''};
+function hashStr(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h.toString(36)+t.length}
+function recHash(r){const{_ts,...x}=r;return hashStr(JSON.stringify(x))}
+function touchSettings(){S.settings._ts=Date.now();S.sync.settingsDirty=true}
+function markDirty(){
+  const now=Date.now(),H=S.sync.h,P=S.sync.pending;
+  for(const col of['models','ships']){
+    const ids=new Set();
+    for(const r of S[col]){ids.add(r.id);const k=col+'|'+r.id,h=recHash(r);if(H[k]!==h){H[k]=h;r._ts=now;P[k]=now}}
+    for(const k in H)if(k.startsWith(col+'|')&&H[k]!=='DEL'&&!ids.has(k.slice(col.length+1))){H[k]='DEL';P[k]=now}
+  }
+}
+function parseFbConfig(t){const o={};String(t||'').replace(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g,(_,k,v)=>{o[k]=v});return o.apiKey&&o.projectId&&o.appId?o:null}
+async function fbInit(){
+  if(fb)return fb;const cfg=S.cloud&&S.cloud.config;if(!cfg)return null;
+  try{
+    const[app,auth,fs]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-auth.js'),import(FB+'firebase-firestore.js')]);
+    const a=app.initializeApp(cfg);
+    fb={A:auth,auth:auth.getAuth(a),F:fs,db:fs.getFirestore(a)};
+    auth.onAuthStateChanged(fb.auth,u=>{cloud.user=u;cloud.err='';if(u)startSync();else{stopSync();cloud.state='signedout'}render()});
+    return fb;
+  }catch(e){cloud.state='error';cloud.err='Could not load Firebase ('+e.message+'). Check your internet.';render();return null}
+}
+function stopSync(){unsub.forEach(f=>{try{f()}catch(_){}});unsub=[]}
+function startSync(){
+  stopSync();const{F,db}=fb,uid=cloud.user.uid;cloud.state='syncing';firstSnap={models:true,ships:true};
+  markDirty();
+  const onErr=e=>{cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused access. Check the security rules (see README).':e.message;render()};
+  for(const col of['models','ships'])
+    unsub.push(F.onSnapshot(F.collection(db,'users',uid,col),snap=>applyRemote(col,snap),onErr));
+  unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
+    const r=d.exists()?d.data():null;
+    if(!r){S.sync.settingsDirty=true;S.settings._ts=S.settings._ts||Date.now();pushChanges();return}
+    if(r&&(r._ts||0)>(S.settings._ts||0)){['apiKey','tenant','mode','proxyUrl','countFrom','_ts'].forEach(k=>{if(r[k]!==undefined)S.settings[k]=r[k]});save();render()}
+  },onErr));
+  pushChanges();
+}
+function applyRemote(col,snap){
+  let changed=false;const H=S.sync.h,P=S.sync.pending;
+  if(firstSnap[col]){ // anything on this phone that the online copy doesn't have yet gets uploaded
+    firstSnap[col]=false;const there=new Set(snap.docChanges().map(ch=>ch.doc.id));
+    S[col].forEach(r=>{if(!there.has(r.id)&&!P[col+'|'+r.id])P[col+'|'+r.id]=r._ts||Date.now()});
+    setTimeout(pushChanges,50);
+  }
+  snap.docChanges().forEach(ch=>{
+    if(ch.type==='removed')return;
+    const r=ch.doc.data(),id=ch.doc.id,k=col+'|'+id,arr=S[col];
+    const i=arr.findIndex(x=>x.id===id),loc=i>=0?arr[i]:null;
+    if(P[k]&&P[k]>=(r._ts||0))return;               // our newer change is still on its way up
+    if(r.deleted){if(loc&&(loc._ts||0)<=r._ts){arr.splice(i,1);changed=true}H[k]='DEL';return}
+    if(!loc||(loc._ts||0)<(r._ts||0)){if(i>=0)arr[i]=r;else arr.push(r);H[k]=recHash(r);changed=true}
+  });
+  cloud.state=Object.keys(P).length?'syncing':'ok';cloud.last=Date.now();
+  if(changed){save();render()}else updateBadge();
+}
+async function pushChanges(){
+  if(!fb||!cloud.user||pushing)return;
+  const P=S.sync.pending,keys=Object.keys(P);
+  if(!keys.length&&!S.sync.settingsDirty){cloud.state='ok';updateBadge();return}
+  pushing=true;cloud.state='syncing';updateBadge();
+  const{F,db}=fb,uid=cloud.user.uid;
+  try{
+    for(let i=0;i<keys.length;i+=400){
+      const part=keys.slice(i,i+400),sent={},b=F.writeBatch(db);
+      for(const k of part){
+        const[col,id]=k.split('|');sent[k]=P[k];
+        const r=S[col].find(x=>x.id===id);
+        b.set(F.doc(db,'users',uid,col,id),r?JSON.parse(JSON.stringify(r)):{id,deleted:true,_ts:P[k]});
+      }
+      await b.commit();
+      part.forEach(k=>{if(P[k]===sent[k])delete P[k]});
+    }
+    if(S.sync.settingsDirty){
+      const st=S.settings,doc={_ts:st._ts||Date.now()};['apiKey','tenant','mode','proxyUrl','countFrom'].forEach(k=>{if(st[k]!==undefined)doc[k]=st[k]});
+      S.sync.settingsDirty=false;await F.setDoc(F.doc(db,'users',uid,'meta','settings'),doc,{merge:true});
+    }
+    cloud.state='ok';cloud.last=Date.now();cloud.err='';
+    try{const d=await idb();d.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')}catch(_){}
+  }catch(e){cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused the save. Check the security rules (see README).':e.message}
+  finally{pushing=false;updateBadge()}
+  if(Object.keys(P).length&&cloud.state!=='error')setTimeout(pushChanges,800);
+}
+function cloudBadge(){
+  if(!S.cloud||!S.cloud.config)return'';
+  const m={ok:['var(--ok)','Backed up'],syncing:['var(--warn)','Saving'],error:['var(--bad)','Backup error'],signedout:['var(--mute)','Not signed in'],off:['var(--mute)','Backup']}[cloud.state]||['var(--mute)',''];
+  return`<span class="cloudb" style="color:${m[0]}" title="${m[1]}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 00.5-8 6 6 0 00-11.6 1.5A3.3 3.3 0 007 18z"/>${cloud.state==='ok'?'<path d="M9.5 13.5l2 2 3.5-3.5"/>':''}</svg></span>`;
+}
+function updateBadge(){const e=$('#syncInfo');if(e)render.header&&render.header();const c=$('#cloudState');if(c)c.innerHTML=cloudStateText()}
+function cloudStateText(){
+  return{ok:`<span style="color:var(--ok);font-weight:650">All changes are backed up</span>${cloud.last?`<span style="color:var(--mute)">, ${ago(cloud.last)}</span>`:''}`,syncing:'<span class="spin"></span> Saving changes',error:`<span style="color:var(--bad)">${esc(cloud.err||'Error')}</span>`,signedout:'Not signed in',off:'Starting'}[cloud.state]||'';
+}
+function cloudCard(){
+  const c=S.cloud||{};
+  if(!c.config)return`<div class="card" style="margin-top:12px">
+    <div class="sect">Online backup &amp; sync</div>
+    <div class="hint">Keeps a copy of your stock and deliveries online (free Firebase project), and lets a second phone or your PC use the same data. Follow the steps in the README, then paste your Firebase web config here.</div>
+    <textarea id="fbCfg" rows="6" placeholder="const firebaseConfig = {&#10;  apiKey: &quot;…&quot;,&#10;  authDomain: &quot;…&quot;,&#10;  projectId: &quot;…&quot;,&#10;  …&#10;};" style="font-size:13px"></textarea>
+    <button class="btn acc" style="width:100%;margin-top:10px" onclick="cloudSetConfig()">Connect Firebase project</button></div>`;
+  if(!cloud.user)return`<div class="card" style="margin-top:12px">
+    <div class="sect">Online backup &amp; sync</div>
+    <div class="hint">Project <b>${esc(c.config.projectId)}</b>. Sign in with the same account on every phone that should share this stock.</div>
+    ${cloud.err?`<div class="box" style="color:var(--bad);margin-bottom:6px">${esc(cloud.err)}</div>`:''}
+    <label>Email</label><input id="fbEmail" type="email" autocomplete="username" value="${esc(c.email||'')}">
+    <label>Password</label><input id="fbPass" type="password" autocomplete="current-password">
+    <div class="row" style="margin-top:12px"><button class="btn acc" style="flex:1" onclick="cloudSignIn(false)">Sign in</button><button class="btn ghost" style="flex:1" onclick="cloudSignIn(true)">Create account</button></div>
+    <button class="btn sm ghost" style="margin-top:10px" onclick="cloudForget()">Use another Firebase project</button></div>`;
+  return`<div class="card" style="margin-top:12px">
+    <div class="sect">Online backup &amp; sync</div>
+    <div class="hint">Signed in as <b>${esc(cloud.user.email||'')}</b> on project ${esc(c.config.projectId)}.</div>
+    <div class="box" id="cloudState">${cloudStateText()}</div>
+    <div class="row" style="margin-top:10px"><button class="btn ghost" style="flex:1" onclick="cloudResync()">Sync now</button><button class="btn ghost" style="flex:1" onclick="cloudSignOut()">Sign out</button></div></div>`;
+}
+async function cloudSetConfig(){
+  const cfg=parseFbConfig($('#fbCfg').value);
+  if(!cfg)return toast('That doesn’t look like a Firebase web config. It needs apiKey, projectId and appId.');
+  S.cloud={config:cfg};save();cloud.state='signedout';
+  const ok=await fbInit();render();if(ok)toast('Firebase connected. Now create an account or sign in.');
+}
+const AUTH_MSG={'auth/invalid-credential':'Wrong email or password.','auth/wrong-password':'Wrong email or password.','auth/user-not-found':'No account with this email. Tap Create account.','auth/email-already-in-use':'This email already has an account. Tap Sign in.','auth/weak-password':'Use a password of at least 6 characters.','auth/invalid-email':'That email address isn’t valid.','auth/operation-not-allowed':'Email sign-in is turned off. In Firebase → Authentication → Sign-in method, enable Email/Password.','auth/network-request-failed':'No internet connection.','auth/configuration-not-found':'Authentication isn’t set up yet. In Firebase, open Authentication and click Get started, then enable Email/Password.'};
+async function cloudSignIn(create){
+  const email=$('#fbEmail').value.trim(),pw=$('#fbPass').value;
+  if(!email||!pw)return toast('Enter your email and password');
+  const f=await fbInit();if(!f)return;
+  S.cloud.email=email;save();
+  try{await(create?f.A.createUserWithEmailAndPassword:f.A.signInWithEmailAndPassword)(f.auth,email,pw);toast(create?'Account created. Backing up…':'Signed in. Syncing…')}
+  catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
+}
+async function cloudSignOut(){if(!confirm('Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();await fb.A.signOut(fb.auth)}
+function cloudResync(){S.sync.h={};S.sync.settingsDirty=true;markDirty();startSync();toast('Syncing')}
+function cloudForget(){if(!confirm('Disconnect this Firebase project from the app?'))return;stopSync();fb=null;S.cloud=null;cloud.state='off';cloud.user=null;save();render()}
+window.addEventListener('online',()=>{if(S.cloud&&S.cloud.config&&!fb)fbInit();else pushChanges()});
 
+/* ================= views ================= */
+let tab='stock',q='',oq='',orderFilter='all',retFilter='returned',listLimit=60;
+
+const FAB_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',FAB_SCAN='<svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h3v3H8zM13 13h3v3h-3zM13 9h3M8 15h3"/></svg>';
+render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=(syncing?'<span class="spin"></span> Syncing ZR':(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge()};
 function render(){
   // stats
   let pairs=0;S.models.forEach(m=>Object.values(m.sizes).forEach(v=>pairs+=Math.max(0,v)));
-  const out=S.ships.filter(s=>s.cat==='out'||s.cat==='pending').reduce((a,s)=>a+(s.qty||1),0);
-  const ret=S.ships.filter(s=>s.cat==='toReturn').reduce((a,s)=>a+(s.qty||1),0);
-  const unl=S.ships.filter(s=>!s.modelId&&s.cat!=='received').length;
+  const out=S.ships.filter(s=>ACTIVE(s.cat)).reduce((a,s)=>a+(s.qty||1),0);
+  const ret=S.ships.filter(s=>RET(s.cat)).reduce((a,s)=>a+(s.qty||1),0);
   $('#stPairs').textContent=pairs;$('#stOut').textContent=out;$('#stRet').textContent=ret;$('.strip .ret').classList.toggle('on',ret>0);
-  const nb=$('#navBadge');nb.hidden=!(ret+unl);nb.textContent=ret+unl;
+  if(tab==='orders'&&S.ships.some(s=>s.isNew)){setTimeout(()=>{S.ships.forEach(s=>{if(s.isNew)s.isNew=false});save()},4000)}
+  const nNew=S.ships.filter(s=>s.isNew).length,nRet=S.ships.filter(s=>s.cat==='returned').length;
+  const nb=$('#navBadge');nb.hidden=!nNew;nb.textContent=nNew;const rb=$('#retBadge');rb.hidden=!nRet;rb.textContent=nRet;
   const ls=S.settings.lastSync;
-  $('#syncInfo').innerHTML=syncing?'<span class="spin"></span> Syncing ZR':(ls?'<span class="dot"></span>ZR synced '+ago(ls):'');
-  $('h1').textContent=tab==='stock'?'Stock':tab==='ships'?'Deliveries':'Settings';
+  $('#syncInfo').innerHTML=(syncing?'<span class="spin"></span> Syncing ZR':(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge();
+  $('h1').textContent={stock:'Stock',orders:'Orders',returns:'Returns',settings:'Settings'}[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  $('#fab').style.display=tab==='settings'?'none':'';
-  $('#view').innerHTML=tab==='stock'?vStock():tab==='ships'?vShips():vSettings();
+  $('#fab').style.display=tab==='settings'?'none':'';$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
+  $('#view').innerHTML=tab==='stock'?vStock():tab==='orders'?vOrders():tab==='returns'?vReturns():vSettings();
   if(tab==='stock'){const i=$('#q');if(i){i.value=q;i.oninput=e=>{q=e.target.value;$('#mlist').innerHTML=modelCards()}}}
+  if(tab==='orders'){const i=$('#oq');if(i){i.value=oq;i.oninput=e=>{oq=e.target.value;listLimit=60;$('#olist').innerHTML=orderList()}}}
 }
 function ago(t){const s=(Date.now()-t)/1000;if(s<60)return'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';return Math.round(s/86400)+' d ago'}
 
@@ -344,56 +563,81 @@ const SHOE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 function modelCards(){
   const t=norm(q);
   const ms=S.models.filter(m=>!t||norm(m.name+m.ref+m.color+m.keywords).includes(t));
-  if(!S.models.length)return`<div class="empty">${SHOE}<b>Your stock room is empty</b>Tap + to add your first model with its sizes and quantities.</div>`;
+  if(!S.models.length)return`<div class="empty">${SHOE}<b>Your stock room is empty</b>${S.ships.length?'<button class="btn acc" style="margin-top:14px" onclick="importProducts()">Add products from my ZR orders</button>':'Tap + to add a model, or connect ZR Express in Settings to bring in your products automatically.'}</div>`;
   if(!ms.length)return`<div class="empty">No model matches “${esc(q)}”.</div>`;
   return ms.map(m=>{
     const tot=Object.values(m.sizes).reduce((a,v)=>a+Math.max(0,v),0);
-    const out=S.ships.filter(s=>s.modelId===m.id&&(s.cat==='out'||s.cat==='pending')).reduce((a,s)=>a+(s.qty||1),0);
+    const out=S.ships.filter(s=>s.modelId===m.id&&ACTIVE(s.cat)).reduce((a,s)=>a+(s.qty||1),0);
     const sub=[m.ref,m.color,m.price?Number(m.price).toLocaleString('fr-DZ')+' DA':''].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join('');
     return`<div class="card model" onclick="openModel('${m.id}')">
       <div class="mhead">${m.photo?`<img class="ph" src="${m.photo}" alt="">`:`<div class="ph">${SHOE}</div>`}
       <div style="flex:1;min-width:0"><div class="mname">${esc(m.name)}</div>
-        <div class="msub">${sub}${out?`<span class="out">${out} out for delivery</span>`:''}</div></div>
+        <div class="msub">${sub}${out?`<span class="out">${out} in orders</span>`:''}${m.fromZR&&!m.photo&&!Object.values(m.sizes).some(v=>v>0)?'<span>From ZR orders, set your stock</span>':''}</div></div>
       <div class="total"><b>${tot}</b><span>pairs</span></div></div>
       ${Object.keys(m.sizes).length?`<div class="tiles">${sortSizes(m.sizes).map(k=>{const v=m.sizes[k];return`<div class="tile ${v<0?'neg':v===0?'zero':v<=1?'low':''}"><small>${esc(k)}</small><b>${v}</b></div>`}).join('')}</div>`:''}
     </div>`}).join('');
 }
 
-function vShips(){
-  const counts={};S.ships.forEach(s=>counts[s.cat]=(counts[s.cat]||0)+1);
-  const unl=S.ships.filter(s=>!s.modelId&&s.cat!=='received').length;
-  const f=[['out','Out for delivery',(counts.out||0)+(counts.pending||0)],['toReturn','To be returned',counts.toReturn||0],['unlinked','Needs linking',unl],['delivered','Delivered',counts.delivered||0],['received','Back in stock',counts.received||0],['all','All',S.ships.length]];
-  let list=S.ships.filter(s=>shipFilter==='all'?true:shipFilter==='out'?(s.cat==='out'||s.cat==='pending'||s.cat==='unknown'):shipFilter==='unlinked'?(!s.modelId&&s.cat!=='received'):s.cat===shipFilter);
-  list.sort((a,b)=>(b.updatedAt||b.createdAt)-(a.updatedAt||a.createdAt));
+function syncButton(){
   const zrOk=S.settings.apiKey&&S.settings.tenant;
-  return`<div class="row">
-    <button class="btn acc syncbtn" onclick="sync()" ${syncing?'disabled':''}>${syncing?'<span class="spin"></span> Fetching orders':'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> Fetch orders from ZR Express'}</button></div>
-    ${!zrOk?`<div class="hint">Add your ZR Express API key in <a href="#" onclick="go('settings');return false">Settings</a> to fetch orders automatically.</div>`:''}
-    <div class="tabs">${f.map(([k,l,c])=>`<button class="${shipFilter===k?'on':''}" onclick="shipFilter='${k}';render()">${l}${c?`<i>${c}</i>`:''}</button>`).join('')}</div>
-    <div class="list">${list.length?list.map(shipCard).join(''):`<div class="empty">${SHOE}<b>Nothing here</b>${shipFilter==='toReturn'?'No cancelled or returned parcels waiting.':'Orders you fetch from ZR Express or ship by hand appear here.'}</div>`}</div>`;
+  if(!zrOk)return`<div class="box">Connect ZR Express in <a href="#" onclick="go('settings');return false">Settings</a> and your orders will appear here automatically.</div>`;
+  return`<button class="btn ghost syncbtn" onclick="sync()" ${syncing?'disabled':''}>${syncing?'<span class="spin"></span> Checking ZR Express':'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> Check ZR Express now'}</button>`;
+}
+function orderMatches(s){
+  const f=orderFilter;
+  if(f==='unlinked')return!s.modelId&&s.cat!=='received';
+  if(f!=='all'&&s.cat!==f)return false;
+  if(oq){const t=norm(oq);return norm([s.tracking,s.customer,s.phone,s.city,s.product,(model(s.modelId)||{}).name,s.size].join(' ')).includes(t)}
+  return true;
+}
+function orderList(){
+  const list=S.ships.filter(orderMatches).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  if(!list.length)return`<div class="empty">${SHOE}<b>No orders here</b>${oq?'Nothing matches your search.':'New ZR Express orders appear here on their own.'}</div>`;
+  return list.slice(0,listLimit).map(shipCard).join('')+(list.length>listLimit?`<button class="btn ghost" style="width:100%" onclick="listLimit+=60;$('#olist').innerHTML=orderList()">Show more (${list.length-listLimit} left)</button>`:'');
+}
+function vOrders(){
+  const c={};S.ships.forEach(s=>c[s.cat]=(c[s.cat]||0)+1);
+  const unl=S.ships.filter(s=>!s.modelId&&s.cat!=='received').length;
+  const f=[['all','All',S.ships.length],['pending','Not shipped yet',c.pending],['ready','Ready to ship',c.ready],['out','Shipped',c.out],['delivered','Delivered',c.delivered],['toReturn','Returning',c.toReturn],['returned','Returned',c.returned]];
+  if(unl)f.push(['unlinked','Needs linking',unl]);
+  return`<div class="searchw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="search" id="oq" placeholder="Search name, phone, tracking" autocomplete="off"></div>
+    <div class="tabs">${f.map(([k,l,n])=>`<button class="${orderFilter===k?'on':''}" onclick="orderFilter='${k}';listLimit=60;render()">${l}${n?`<i>${n}</i>`:''}</button>`).join('')}</div>
+    <div class="list" id="olist">${orderList()}</div>
+    <div style="margin-top:14px">${syncButton()}</div>`;
+}
+function vReturns(){
+  const c={};S.ships.forEach(s=>c[s.cat]=(c[s.cat]||0)+1);
+  const f=[['returned','Returned by ZR',c.returned],['toReturn','On the way back',c.toReturn],['received','Back in stock',c.received]];
+  const list=S.ships.filter(s=>s.cat===retFilter).sort((a,b)=>(b.updatedAt||b.createdAt)-(a.updatedAt||a.createdAt));
+  const empty={returned:'No returned parcels waiting. When ZR marks a parcel as returned, it shows up here.',toReturn:'No cancelled parcels on the way back.',received:'Pairs you put back in stock show up here.'}[retFilter];
+  return`<button class="btn acc syncbtn scanbig" onclick="openScanner()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h3v3H8zM13 13h3v3h-3zM13 9h3M8 15h3"/></svg> Scan a returned parcel</button>
+    <div class="hint" style="text-align:center">Scan the QR code on the ZR label. The pair goes straight back into stock.</div>
+    <div class="tabs">${f.map(([k,l,n])=>`<button class="${retFilter===k?'on':''}" onclick="retFilter='${k}';render()">${l}${n?`<i>${n}</i>`:''}</button>`).join('')}</div>
+    <div class="list">${list.length?list.slice(0,150).map(shipCard).join(''):`<div class="empty">${SHOE}<b>Nothing here</b>${empty}</div>`}</div>
+    <div style="margin-top:14px">${syncButton()}</div>`;
 }
 function shipCard(s){
   const m=model(s.modelId);
   const title=m?`${esc(m.name)}<span class="sz">${esc(s.size||'?')}</span>${s.qty>1?` <span style="color:var(--mute);font-size:14px">×${s.qty}</span>`:''}`:`<span style="color:var(--bad)">${esc(s.product||'Unlinked parcel')}</span>`;
   let acts='';
-  if(s.cat==='toReturn')acts+=`<button class="btn sm okb" onclick="act('${s.id}','recv')">Received back, restock</button>`;
-  if(s.cat==='out'||s.cat==='pending'||s.cat==='unknown'){
-    acts+=`<button class="btn sm okb" onclick="act('${s.id}','del')">Delivered</button><button class="btn sm badb" onclick="act('${s.id}','ret')">Cancelled</button>`;
-  }
+  if(RET(s.cat))acts+=`<button class="btn sm okb" onclick="act('${s.id}','recv')">Back in stock</button>`;
+  if(s.source!=='zr'&&ACTIVE(s.cat))acts+=`<button class="btn sm okb" onclick="act('${s.id}','del')">Delivered</button><button class="btn sm badb" onclick="act('${s.id}','ret')">Cancelled</button>`;
+  if(s.phone)acts+=`<a class="btn sm ghost" href="tel:${esc(s.phone)}" onclick="event.stopPropagation()">Call</a>`;
   acts+=`<button class="btn sm ghost" onclick="openShip('${s.id}')">${m?'Details':'Link to model'}</button>`;
-  const meta=[s.tracking?esc(s.tracking):'Shipped by hand',s.zrState?'ZR: '+esc(s.zrState):'',s.amount?Number(s.amount).toLocaleString('fr-DZ')+' DA':''].filter(Boolean).map(x=>`<span>${x}</span>`).join('');
-  return`<div class="card ship c-${s.cat}"><div class="top"><div style="min-width:0"><div class="t">${title}</div>
+  const meta=[s.tracking?esc(s.tracking):'Shipped by hand',s.amount?Number(s.amount).toLocaleString('fr-DZ')+' DA':'',s.createdAt?new Date(s.createdAt).toLocaleDateString('fr-DZ',{day:'numeric',month:'short'}):''].filter(Boolean).map(x=>`<span>${x}</span>`).join('');
+  return`<div class="card ship c-${s.cat}${s.isNew?' isnew':''}"><div class="top"><div style="min-width:0"><div class="t">${title}</div>
     ${s.customer||s.city?`<div class="who">${esc(s.customer||'')}${s.city?`<span style="color:var(--mute)">${s.customer?', ':''}${esc(s.city)}</span>`:''}</div>`:''}
     <div class="meta">${meta}</div></div>
-    <span class="pill p-${s.cat}">${CAT[s.cat]||s.cat}</span></div>
+    <span class="pill p-${s.cat}">${s.isNew?'New · ':''}${CAT[s.cat]||s.cat}</span></div>
+    ${s.zrState?`<div class="zrs">ZR status: <b>${esc(prettyState(s.zrState))}</b></div>`:''}
     ${!m&&s.cat!=='received'?`<div class="warnline">Not linked to a model yet, so stock isn't updated.</div>`:''}
     <div class="acts">${acts}</div></div>`;
 }
 function act(id,a){
   const s=S.ships.find(x=>x.id===id);if(!s)return;
-  if(a==='recv'){receiveBack(s);toast(s.modelId?'Pair added back to stock':'Marked as received')}
-  if(a==='del'){setCat(s,'delivered','Marked by hand');toast('Marked delivered')}
-  if(a==='ret'){setCat(s,'toReturn','Marked by hand');toast('Moved to “To be returned”')}
+  if(a==='recv'){receiveBack(s);toast(s.modelId?`${s.qty||1} pair(s) back in stock`:'Marked as back in stock')}
+  if(a==='del'){setCat(s,'delivered','Marked by hand');s.manual=true;toast('Marked delivered')}
+  if(a==='ret'){setCat(s,'toReturn','Marked by hand');s.manual=true;toast('Moved to Returns')}
   save();render();
 }
 
@@ -407,14 +651,17 @@ function vSettings(){
     <label>Connection</label>
     <select id="sMode"><option value="proxy" ${s.mode!=='direct'?'selected':''}>Through the app's relay (recommended)</option><option value="direct" ${s.mode==='direct'?'selected':''}>Direct to api.zrexpress.app</option></select>
     <label>Relay address (leave empty if the app is hosted on Vercel)</label><input id="sProxy" value="${esc(s.proxyUrl)}" placeholder="https://your-app.vercel.app">
-    <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px"><input type="checkbox" id="sAuto" style="width:auto" ${s.autoSync?'checked':''}> Fetch ZR orders automatically when I open the app</label>
+    <label class="tog"><input type="checkbox" id="sAuto" ${s.autoSync?'checked':''}> Check ZR for new orders automatically (every minute while the app is open)</label>
+    <label class="tog"><input type="checkbox" id="sImp" ${s.autoImport!==false?'checked':''}> Add new products from ZR orders to stock (starting at 0 pairs)</label>
     <div class="row" style="margin-top:12px"><button class="btn acc" onclick="saveSettings(true)">Save &amp; test</button><button class="btn ghost" onclick="saveSettings(false)">Save</button></div>
     <div id="testOut"></div>
+    ${S.ships.some(x=>x.source==='zr')?`<button class="btn ghost" style="width:100%;margin-top:10px" onclick="importProducts()">Add products from my ZR orders to stock</button>`:''}
     ${s.lastError?`<div class="box"><b>Last error</b><pre>${esc(s.lastError)}</pre></div>`:''}
   </div>
+  ${cloudCard()}
   <div class="card" style="margin-top:12px">
-    <div class="sect">Backup</div>
-    <div class="hint">Your data lives only on this phone. Export a backup now and then, or to move to another phone.</div>
+    <div class="sect">Backup file</div>
+    <div class="hint">Save a copy of everything as a file, or restore one.</div>
     <div class="row"><button class="btn ghost" onclick="exportData()">Export backup</button>
     <label class="btn ghost" style="margin:0;color:var(--ink);font-size:14px;font-weight:650">Import backup<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0])"></label></div>
   </div>
@@ -424,8 +671,8 @@ function vSettings(){
   </div>`;
 }
 async function saveSettings(test){
-  Object.assign(S.settings,{apiKey:$('#sKey').value.trim(),tenant:$('#sTen').value.trim(),mode:$('#sMode').value,proxyUrl:$('#sProxy').value.trim(),autoSync:$('#sAuto').checked});
-  save();
+  Object.assign(S.settings,{apiKey:$('#sKey').value.trim(),tenant:$('#sTen').value.trim(),mode:$('#sMode').value,proxyUrl:$('#sProxy').value.trim(),autoSync:$('#sAuto').checked,autoImport:$('#sImp').checked});
+  touchSettings();save();
   if(!test)return toast('Saved');
   const o=$('#testOut');o.innerHTML='<div class="box"><span class="spin"></span> Testing…</div>';
   try{const d=await zr('parcels/search',{pageNumber:1,pageSize:5});const it=parcelsOf(d);
@@ -439,12 +686,12 @@ function exportData(){
 }
 async function importData(f){
   if(!f)return;try{const d=JSON.parse(await f.text());if(!d.models||!d.ships)throw 0;
-    if(!confirm('Replace all data on this phone with this backup?'))return;S=d;save();render();toast('Backup restored')}catch(_){toast('Not a valid backup file')}
+    if(!confirm('Replace all data on this phone with this backup?'))return;const keep={cloud:S.cloud,sync:S.sync};S=Object.assign(d,keep);touchSettings();save();render();toast('Backup restored')}catch(_){toast('Not a valid backup file')}
 }
 
 /* ================= sheets ================= */
 function sheet(html){$('#sheet').innerHTML=html;$('#scrim').style.display='block';requestAnimationFrame(()=>$('#sheet').classList.add('open'))}
-function closeSheet(){$('#sheet').classList.remove('open');$('#scrim').style.display='none';render()}
+function closeSheet(){stopScan();$('#sheet').classList.remove('open');$('#scrim').style.display='none';render()}
 $('#scrim').onclick=closeSheet;
 
 let edit=null;
@@ -546,7 +793,7 @@ function saveShip(id){
   if(mid&&!size)return toast('Add sizes to this model first');
   if(s.stockTaken)giveBack(s);
   s.modelId=mid;s.size=size;s.qty=qty;
-  if(cat==='received'){setCat(s,'received','Set by hand')}else{if(s.cat==='received')s.cat='';setCat(s,cat,'Set by hand');take(s)}
+  s.manual=true;if(cat==='received'){receiveBack(s)}else{if(s.cat==='received')s.cat='';setCat(s,cat,'Set by hand');take(s)}
   save();closeSheet();toast('Saved');
 }
 function delShip(id){
@@ -555,10 +802,108 @@ function delShip(id){
   if(s.cat!=='delivered')giveBack(s);S.ships=S.ships.filter(x=>x.id!==id);save();closeSheet();
 }
 
+
+/* ================= returns: scan the ZR label ================= */
+let scanStream=null,scanTimer=null,detector=null,scanCanvas=null,scanBusy=false;
+function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(new Error('could not load scanner'));document.head.appendChild(e)})}
+async function openScanner(){
+  stopScan();scanBusy=false;
+  sheet(`<h2>Scan returned parcel<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="scanbox"><video id="scv" playsinline muted autoplay></video><div class="scanframe"></div></div>
+    <div class="hint" id="scmsg" style="text-align:center">Point the camera at the QR code on the ZR label.</div>
+    <div class="row"><input id="scManual" placeholder="Or type the tracking number" autocomplete="off" onkeydown="if(event.key==='Enter')handleScan(this.value)"><button class="btn ghost" onclick="handleScan($('#scManual').value)">Find</button></div>`);
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('this browser has no camera access');
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+    const v=$('#scv');if(!v){stopScan();return}
+    v.srcObject=scanStream;await v.play().catch(()=>{});
+    if(!detector&&'BarcodeDetector'in window){try{const f=await BarcodeDetector.getSupportedFormats();const want=['qr_code','code_128','code_39','data_matrix','ean_13','itf','pdf417'].filter(x=>f.includes(x));if(want.length)detector=new BarcodeDetector({formats:want})}catch(_){detector=null}}
+    if(!detector&&!window.jsQR)await loadScript('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js');
+    scanLoop();
+  }catch(e){const m=$('#scmsg');if(m)m.innerHTML=`<span style="color:var(--bad)">Camera not available (${esc(e.message)}).</span> Allow camera access for this app, or type the tracking number below.`}
+}
+async function scanLoop(){
+  const v=$('#scv');if(!scanStream||!v)return;
+  let txt=null;
+  try{
+    if(detector){const r=await detector.detect(v);if(r&&r.length)txt=r[0].rawValue}
+    else if(window.jsQR&&v.videoWidth){
+      scanCanvas=scanCanvas||document.createElement('canvas');const w=640,h=Math.round(v.videoHeight*w/v.videoWidth);
+      scanCanvas.width=w;scanCanvas.height=h;const c=scanCanvas.getContext('2d',{willReadFrequently:true});c.drawImage(v,0,0,w,h);
+      const r=jsQR(c.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'});if(r&&r.data)txt=r.data}
+  }catch(_){}
+  if(txt){if(navigator.vibrate)navigator.vibrate(90);stopScan();return handleScan(txt)}
+  scanTimer=setTimeout(scanLoop,160);
+}
+function stopScan(){clearTimeout(scanTimer);if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}}
+function scanTokens(text){
+  const t=String(text||'').trim(),out=new Set();if(!t)return[];
+  out.add(t);
+  try{const u=new URL(t);u.pathname.split('/').filter(Boolean).forEach(x=>out.add(decodeURIComponent(x)));u.searchParams.forEach(v=>out.add(v))}catch(_){}
+  (t.match(/[A-Za-z0-9][A-Za-z0-9-]{5,}/g)||[]).forEach(x=>out.add(x));
+  try{const j=JSON.parse(t);Object.values(j).forEach(v=>typeof v==='string'&&out.add(v))}catch(_){}
+  return[...out];
+}
+function findOrderLines(text){
+  const toks=scanTokens(text).map(x=>x.toLowerCase());const low=String(text||'').toLowerCase();
+  let lines=S.ships.filter(s=>toks.some(x=>(s.tracking&&x===String(s.tracking).toLowerCase())||(s.zrId&&x===String(s.zrId).toLowerCase())));
+  if(!lines.length)lines=S.ships.filter(s=>s.tracking&&String(s.tracking).length>5&&low.includes(String(s.tracking).toLowerCase()));
+  return lines;
+}
+async function handleScan(text){
+  if(scanBusy)return;const raw=String(text||'').trim();if(!raw)return toast('Scan or type a tracking number');
+  scanBusy=true;stopScan();
+  let lines=findOrderLines(raw);
+  if(!lines.length&&S.settings.apiKey&&S.settings.tenant){
+    const m=$('#scmsg');if(m)m.innerHTML='<span class="spin"></span> Looking it up on ZR Express';
+    for(const k of scanTokens(raw).filter(x=>/^[\w-]{6,}$/.test(x)).slice(0,4)){
+      try{const d=await zr('parcels/'+encodeURIComponent(k));const p=d&&(d.data&&!Array.isArray(d.data)?d.data:d);
+        if(p&&(p.trackingNumber||p.id)){const r={added:0,changed:0,returned:0,products:0};const pp=upsertParcel(p,true,r);save();lines=S.ships.filter(s=>s.tracking===pp.tracking);if(lines.length)break}}catch(_){}
+    }
+  }
+  scanBusy=false;
+  if(!lines.length){
+    sheet(`<h2>Parcel not found<button class="x" onclick="closeSheet()">×</button></h2>
+      <div class="box">No order matches <b>${esc(raw.slice(0,80))}</b>.${S.settings.apiKey?' It wasn’t found on ZR Express either.':''}</div>
+      <div class="hint">Check that this is a ZR Express label from your account, or type the tracking number printed under the code.</div>
+      <button class="btn acc" style="width:100%;margin-top:10px" onclick="openScanner()">Scan again</button>`);
+    return;
+  }
+  showReturn(lines[0].tracking);
+}
+function showReturn(tr){
+  const lines=S.ships.filter(s=>s.tracking===tr),s0=lines[0];
+  const todo=lines.filter(s=>s.cat!=='received'),pairs=todo.reduce((a,s)=>a+(s.qty||1),0);
+  const warn=todo.some(s=>s.cat==='delivered')?'ZR says this parcel was delivered. Only put it back if the pair really came back to you.':todo.some(s=>ACTIVE(s.cat))?'ZR doesn’t list this parcel as returned yet. You can still put the pair back if you have it.':'';
+  sheet(`<h2>${todo.length?'Returned parcel':'Already back in stock'}<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="box"><b>${esc(tr)}</b><br>${esc(s0.customer||'')}${s0.city?', '+esc(s0.city):''}${s0.zrState?`<br>ZR status: <b>${esc(prettyState(s0.zrState))}</b>`:''}</div>
+    <div class="rlines">${lines.map((s,i)=>{const m=model(s.modelId);
+      return`<div class="rline"><div style="flex:1;min-width:0">${m?`<div class="t">${esc(m.name)} <span class="szb">${esc(s.size)}</span>${(s.qty||1)>1?' ×'+s.qty:''}</div>`:
+        `<div class="t" style="color:var(--bad)">${esc(s.product||'Unknown product')}</div><div class="grid2" style="margin-top:6px"><select id="rlm${i}" onchange="rlSizes(${i})"><option value="">Model</option>${S.models.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><select id="rls${i}"><option value="">Size</option></select></div>`}</div>
+        <span class="pill p-${s.cat}">${CAT[s.cat]}</span></div>`}).join('')}</div>
+    ${warn&&todo.length?`<div class="hint" style="color:var(--warn)">${warn}</div>`:''}
+    ${todo.length?`<button class="btn acc" style="width:100%;margin-top:12px;padding:16px" onclick="confirmReturn('${esc(tr)}')">Put ${pairs} pair${pairs>1?'s':''} back in stock</button>`:`<div class="box" style="color:var(--ok);font-weight:650">These pairs were already put back in stock.</div>`}
+    <button class="btn ghost" style="width:100%;margin-top:8px" onclick="openScanner()">Scan next parcel</button>`);
+}
+function rlSizes(i){const m=model($('#rlm'+i).value);$('#rls'+i).innerHTML=m?sortSizes(m.sizes).map(k=>`<option>${esc(k)}</option>`).join(''):'<option value="">Size</option>'}
+function confirmReturn(tr){
+  const lines=S.ships.filter(s=>s.tracking===tr);let n=0;
+  lines.forEach((s,i)=>{
+    if(s.cat==='received')return;
+    if(!s.modelId){const mid=$('#rlm'+i)&&$('#rlm'+i).value,sz=$('#rls'+i)&&$('#rls'+i).value;if(mid&&sz){s.modelId=mid;s.size=sz;take(s)}}
+    receiveBack(s);s.manual=true;n+=s.modelId?(s.qty||1):0;
+  });
+  save();if(navigator.vibrate)navigator.vibrate([40,40,120]);
+  sheet(`<div class="done"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6"/></svg>
+    <b>${n?`${n} pair${n>1?'s':''} back in stock`:'Marked as returned'}</b><span>${esc(tr)}</span></div>
+    <button class="btn acc" style="width:100%;padding:16px" onclick="openScanner()">Scan next parcel</button>
+    <button class="btn ghost" style="width:100%;margin-top:8px" onclick="closeSheet()">Done</button>`);
+}
+
 /* ================= wiring ================= */
 function go(t){tab=t;window.scrollTo(0,0);render()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
-$('#fab').onclick=()=>tab==='stock'?openModel(null):openManual();
+$('#fab').onclick=()=>tab==='stock'?openModel(null):tab==='returns'?openScanner():openManual();
 function openManual(){
   if(!S.models.length)return toast('Add a model first');
   sheet(`<h2>Ship a pair<button class="x" onclick="closeSheet()">×</button></h2>
@@ -566,11 +911,15 @@ function openManual(){
   <button class="btn acc" style="width:100%;margin-top:14px" onclick="openModel($('#pm').value)">Choose a size</button>`);
 }
 window.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
-function autoSync(){const s=S.settings;if(s.autoSync&&s.apiKey&&s.tenant&&navigator.onLine&&Date.now()-(s.lastSync||0)>10*60*1000)sync(true)}
+function autoSync(force){const s=S.settings;if(s.autoSync&&s.apiKey&&s.tenant&&navigator.onLine&&!document.hidden&&(force||Date.now()-(s.lastSync||0)>55*1000))sync(true)}
+setInterval(()=>autoSync(),60*1000);
 
 (async()=>{
   const d=await load();if(d){S=d;S.settings=Object.assign({apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},d.settings||{})}
+  S.sync=S.sync||{h:{},pending:{}};S.sync.h=S.sync.h||{};S.sync.pending=S.sync.pending||{};
+  S.ships.forEach(sh=>{if(sh.source==='zr'&&sh.key&&!String(sh.id).startsWith('zr-'))sh.id=zrId(sh.key);if(sh.source==='zr'&&sh.zrState&&sh.cat!=='received'&&!sh.manual){const c=mapZR(sh.zrState);if(c!==sh.cat)setCat(sh,c,prettyState(sh.zrState))}});
   render();autoSync();
+  if(S.cloud&&S.cloud.config){cloud.state='signedout';fbInit()}
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
