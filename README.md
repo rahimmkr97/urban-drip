@@ -1,6 +1,6 @@
-# Shoe Stock
+# Urban Drip
 
-Phone app to manage shoe stock (models, sizes, quantities) and track pairs shipped with ZR Express.
+Urban Drip phone app to manage shoe stock (models, sizes, quantities) and track pairs shipped with ZR Express.
 
 ## Put it online (free, ~5 minutes)
 1. Create a new GitHub repo (e.g. `shoe-stock`) and upload all these files, keeping the `api` folder.
