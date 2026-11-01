@@ -143,6 +143,7 @@ details summary{cursor:pointer}
 .zrs .why b{color:var(--bad)}
 .stepn{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:13.5px}
 .stepn>b{width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;font-size:12px;flex:none;align-self:flex-start}
+.diag{font-size:13.5px;margin-top:10px;display:flex;flex-direction:column;gap:4px}
 .envs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .envr{display:flex;gap:8px;align-items:center;background:var(--fill);border-radius:var(--r3);padding:6px 6px 6px 10px;font-size:12px}
 .envr span{font-weight:700;flex:none}
@@ -644,7 +645,7 @@ function hashStr(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i
 function recHash(r){const{_ts,...x}=r;return hashStr(JSON.stringify(x))}
 const SYNCED_SETTINGS=['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','autoImport'];
 const isEmpty=v=>v===undefined||v===null||v==='';
-function touchSettings(){S.settings._ts=Date.now();S.sync.settingsDirty=true}
+function touchSettings(){S.settings._ts=Date.now();S.sync.settingsDirty=true;setTimeout(syncSettingsNow,0)}
 function markDirty(){
   const now=Date.now(),H=S.sync.h,P=S.sync.pending;
   for(const col of['models','ships']){
@@ -670,7 +671,6 @@ function startSync(){
   if(S.sync.uid!==uid){S.sync.uid=uid;S.sync.since={}}       // another account: download everything again
   const since=S.sync.since=S.sync.since||{};
   firstSnap={models:!since.models,ships:!since.ships};
-  S.sync.settingsDirty=SYNCED_SETTINGS.some(k=>!isEmpty(S.settings[k]))&&!!S.settings._ts;
   markDirty();
   const onErr=e=>{cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused access. Check the security rules (see README).':e.message;render()};
   for(const col of['models','ships']){
@@ -680,7 +680,7 @@ function startSync(){
   }
   unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
     const r=d.exists()?d.data():null;
-    if(!r){S.sync.settingsDirty=true;S.settings._ts=S.settings._ts||Date.now();pushChanges();return}
+    if(!r){S.sync.settingsDirty=true;S.settings._ts=S.settings._ts||Date.now();syncSettingsNow();return}
     // merge field by field: a filled value is never replaced by an empty one
     let changed=false,needPush=false;const newer=(r._ts||0)>(S.settings._ts||0);
     for(const k of SYNCED_SETTINGS){
@@ -690,7 +690,7 @@ function startSync(){
       else if(!newer&&JSON.stringify(rv)!==JSON.stringify(lv))needPush=true;
     }
     if(newer)S.settings._ts=r._ts;
-    if(needPush){S.sync.settingsDirty=true;pushChanges()}
+    if(needPush){S.sync.settingsDirty=true;syncSettingsNow()}
     if(changed){save();render();if(S.settings.apiKey&&S.settings.tenant&&!S.settings.lastSync)autoSync(true)}
   },onErr));
   pushChanges();
@@ -716,32 +716,51 @@ function applyRemote(col,snap){
   cloud.state=Object.keys(P).length?'syncing':'ok';cloud.last=Date.now();
   if(changed){save();render()}else{updateBadge();save()}
 }
+async function pushSettings(){
+  const{F,db}=fb,uid=cloud.user.uid,st=S.settings,doc={_ts:st._ts||Date.now()};
+  SYNCED_SETTINGS.forEach(k=>{if(!isEmpty(st[k]))doc[k]=JSON.parse(JSON.stringify(st[k]))}); // empty values are never uploaded
+  S.sync.settingsDirty=false;
+  await F.setDoc(F.doc(db,'users',uid,'meta','settings'),doc,{merge:true});
+  cloud.settingsUp=Date.now();
+}
+let setPushing=false,setAgain=false;
+async function syncSettingsNow(){
+  if(!fb||!cloud.user)return;if(setPushing){setAgain=true;return}
+  setPushing=true;
+  try{do{setAgain=false;await pushSettings()}while(setAgain);if($('#diag'))checkCloud()}catch(e){S.sync.settingsDirty=true;cloud.err='Settings: '+(e.code?e.code+': ':'')+e.message;updateBadge()}
+  finally{setPushing=false}
+}
+const cleanDoc=r=>{const o=JSON.parse(JSON.stringify(r));delete o._srv;return o};
 async function pushChanges(){
   if(!fb||!cloud.user||pushing)return;
   const P=S.sync.pending,keys=Object.keys(P);
   if(!keys.length&&!S.sync.settingsDirty){cloud.state='ok';updateBadge();return}
   pushing=true;cloud.state='syncing';updateBadge();
-  const{F,db}=fb,uid=cloud.user.uid;
+  const{F,db}=fb,uid=cloud.user.uid;let bad=0,firstErr='';
   try{
-    for(let i=0;i<keys.length;i+=400){
-      const part=keys.slice(i,i+400),sent={},b=F.writeBatch(db);
-      for(const k of part){
-        const[col,id]=k.split('|');sent[k]=P[k];
-        const r=S[col].find(x=>x.id===id);
-        b.set(F.doc(db,'users',uid,col,id),Object.assign(r?JSON.parse(JSON.stringify(r)):{id,deleted:true,_ts:P[k]},{_srv:F.serverTimestamp()}));
+    // settings first: your ZR key reaches the other devices right away, even before thousands of orders are uploaded
+    if(S.sync.settingsDirty)syncSettingsNow();
+    const total=keys.length;let done=0;
+    for(let i=0;i<keys.length;i+=200){
+      const part=keys.slice(i,i+200),sent={},docs=[];
+      for(const k of part){const[col,id]=k.split('|');sent[k]=P[k];const r=S[col].find(x=>x.id===id);docs.push([k,col,id,r?cleanDoc(r):{id,deleted:true,_ts:P[k]}])}
+      try{
+        const b=F.writeBatch(db);docs.forEach(([k,col,id,d])=>b.set(F.doc(db,'users',uid,col,id),Object.assign(d,{_srv:F.serverTimestamp()})));
+        await b.commit();part.forEach(k=>{if(P[k]===sent[k])delete P[k]});
+      }catch(e){
+        if(e.code==='permission-denied'||e.code==='unauthenticated'||e.code==='unavailable'||e.code==='resource-exhausted')throw e;
+        // one bad record must not block the rest: save them one by one and skip the ones Firebase refuses
+        for(const[k,col,id,d]of docs){try{await F.setDoc(F.doc(db,'users',uid,col,id),Object.assign(d,{_srv:F.serverTimestamp()}));if(P[k]===sent[k])delete P[k]}catch(e2){bad++;firstErr=firstErr||(id+': '+e2.message);delete P[k]}}
       }
-      await b.commit();
-      part.forEach(k=>{if(P[k]===sent[k])delete P[k]});
+      done+=part.length;if(total>200){cloud.progress=`Uploading ${Math.min(done,total)}/${total}`;updateBadge()}
     }
-    if(S.sync.settingsDirty){
-      const st=S.settings,doc={_ts:st._ts||Date.now()};SYNCED_SETTINGS.forEach(k=>{if(!isEmpty(st[k]))doc[k]=st[k]}); // empty values are never uploaded
-      S.sync.settingsDirty=false;await F.setDoc(F.doc(db,'users',uid,'meta','settings'),doc,{merge:true});
-    }
-    cloud.state='ok';cloud.last=Date.now();cloud.err='';
+    if(S.sync.settingsDirty)syncSettingsNow();
+    cloud.progress='';cloud.state='ok';cloud.last=Date.now();if($('#diag'))setTimeout(checkCloud,300);cloud.err=bad?`${bad} record(s) could not be saved online (${firstErr})`:'';
     try{const d=await idb();d.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')}catch(_){}
-  }catch(e){cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused the save. Check the security rules (see README).':e.message}
+  }catch(e){cloud.progress='';cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused the save. Check the security rules (see README).':e.code==='resource-exhausted'?'Firebase free daily limit reached. Sync continues tomorrow.':(e.code?e.code+': ':'')+e.message;S.sync.settingsDirty=true}
   finally{pushing=false;updateBadge()}
   if(Object.keys(P).length&&cloud.state!=='error')setTimeout(pushChanges,800);
+  if(cloud.state==='error')setTimeout(()=>{if(cloud.state==='error'&&cloud.user)pushChanges()},60000);
 }
 function cloudBadge(){
   if(!S.cloud||!S.cloud.config)return'';
@@ -750,6 +769,7 @@ function cloudBadge(){
 }
 function updateBadge(){const e=$('#syncInfo');if(e)render.header&&render.header();const c=$('#cloudState');if(c)c.innerHTML=cloudStateText()}
 function cloudStateText(){
+  if(cloud.progress&&cloud.state==='syncing')return`<span class="spin"></span> ${cloud.progress}`;
   return{ok:`<span style="color:var(--ok);font-weight:650">All changes are backed up</span>${cloud.last?`<span style="color:var(--mute)">, ${ago(cloud.last)}</span>`:''}`,syncing:'<span class="spin"></span> Saving changes',error:`<span style="color:var(--bad)">${esc(cloud.err||'Error')}</span>`,signedout:'Not signed in',off:'Starting'}[cloud.state]||'';
 }
 function cloudCard(){
@@ -771,7 +791,8 @@ function cloudCard(){
     <div class="sect">Online backup &amp; sync</div>
     <div class="hint">Signed in as <b>${esc(cloud.user.email||'')}</b> on project ${esc(c.config.projectId)}.</div>
     <div class="box" id="cloudState">${cloudStateText()}</div>
-    <div class="row" style="margin-top:10px"><button class="btn ghost" style="flex:1" onclick="cloudResync()">Sync now</button><button class="btn ghost" style="flex:1" onclick="cloudSignOut()">Sign out</button></div></div>`;
+    <div class="diag" id="diag">${diagText()}</div>
+    <div class="row" style="margin-top:10px"><button class="btn ghost" style="flex:1" onclick="cloudResync()">Sync now</button><button class="btn ghost" style="flex:1" onclick="checkCloud()">Check</button><button class="btn ghost" style="flex:1" onclick="cloudSignOut()">Sign out</button></div></div>`;
 }
 async function cloudSetConfig(){
   const cfg=parseFbConfig($('#fbCfg').value);
@@ -789,6 +810,31 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm('Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();await fb.A.signOut(fb.auth)}
+const APP_VERSION='15.1';
+let cloudCheck=null;
+function diagText(){
+  const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
+  return`<div>ZR key on this device: ${s.apiKey&&s.tenant?yes:no}</div>
+    <div>ZR key saved online: ${c?(c.key?yes:no):'<span style="color:var(--mute)">tap Check</span>'}</div>
+    ${c?`<div>Orders online: <b>${c.ships}</b>, on this device: <b>${S.ships.length}</b></div>`:''}
+    ${cloud.err?`<div style="color:var(--bad)">Last problem: ${esc(cloud.err)}</div>`:''}
+    <div style="color:var(--mute)">App version ${APP_VERSION}</div>
+    ${s.apiKey&&s.tenant&&c&&!c.key?`<button class="btn sm acc" style="margin-top:8px" onclick="S.sync.settingsDirty=true;syncSettingsNow().then(checkCloud).catch(e=>toast(e.message))">Share this device’s ZR key</button>`:''}
+    ${(!s.apiKey||!s.tenant)&&c&&c.key?`<button class="btn sm acc" style="margin-top:8px" onclick="pullSettings()">Get the ZR key from online</button>`:''}`;
+}
+async function checkCloud(){
+  if(!fb||!cloud.user)return;const{F,db}=fb,uid=cloud.user.uid;const el=$('#diag');if(el)el.innerHTML='<span class="spin"></span> Checking';
+  try{
+    const d=await F.getDoc(F.doc(db,'users',uid,'meta','settings'));const r=d.exists()?d.data():{};
+    let ships='?';try{const a=await F.getCountFromServer(F.collection(db,'users',uid,'ships'));ships=a.data().count}catch(_){}
+    cloudCheck={key:!!(r.apiKey&&r.tenant),ships,r,at:Date.now()};
+  }catch(e){cloud.err=(e.code?e.code+': ':'')+e.message;cloudCheck=null}
+  const e2=$('#diag');if(e2)e2.innerHTML=diagText();
+}
+async function pullSettings(){
+  if(!cloudCheck||!cloudCheck.r)await checkCloud();const r=cloudCheck&&cloudCheck.r;if(!r)return;
+  SYNCED_SETTINGS.forEach(k=>{if(!isEmpty(r[k]))S.settings[k]=r[k]});save();render();toast('ZR settings loaded');autoSync(true);
+}
 function cloudResync(){S.sync.h={};S.sync.since={};S.sync.settingsDirty=true;markDirty();startSync();toast('Syncing')}
 function cloudForget(){if(!confirm('Disconnect this Firebase project from the app?'))return;stopSync();fb=null;S.cloud=null;cloud.state='off';cloud.user=null;save();render()}
 window.addEventListener('online',()=>{if(S.cloud&&S.cloud.config&&!fb)fbInit();else pushChanges()});
@@ -1092,7 +1138,7 @@ function stats(){
 const da=n=>Math.round(n).toLocaleString('fr-DZ')+' DA';
 function vHome(){
   const st=stats(),zrOk=S.settings.apiKey&&S.settings.tenant;
-  return`${!zrOk?`<div class="box" style="margin-bottom:12px">Connect ZR Express in <a href="#" onclick="go('settings');return false">Settings</a> to fill this dashboard with your orders.</div>`:''}
+  return`${!zrOk?`<div class="box" style="margin-bottom:12px">${cloud.user?`Waiting for your ZR key from your other device. Open the app on the PC where you entered it, or see <a href="#" onclick="go('settings');return false">Settings → Online backup</a>.`:`Connect ZR Express in <a href="#" onclick="go('settings');return false">Settings</a>, or sign in to your Urban Drip account there to get your data from your other device.`}</div>`:''}
   <div class="tabs" style="margin-top:0">${PERIODS.map(([k,l])=>`<button class="${period===k?'on':''}" onclick="period='${k}';render()">${l}</button>`).join('')}</div>
   ${(S.alerts||[]).some(a=>!a.read)?alertsCard():''}
   <div class="earn">
@@ -1150,6 +1196,7 @@ function render(){
   $('#fab').style.display=tab==='settings'||tab==='home'||(tab==='returns'&&retMode!=='returns')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
   $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='returns'?vReturns():vSettings();
   if(tab==='stock'){const i=$('#q');if(i){i.value=q;i.oninput=e=>{q=e.target.value;$('#mlist').innerHTML=modelCards()}}}
+  if(tab==='settings'&&cloud.user&&(!cloudCheck||Date.now()-cloudCheck.at>30000))setTimeout(checkCloud,50);
   if(tab==='orders'){const i=$('#oq');if(i){i.value=oq;i.oninput=e=>{oq=e.target.value;listLimit=60;$('#olist').innerHTML=orderList()}}}
 }
 function ago(t){const s=(Date.now()-t)/1000;if(s<60)return'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';return Math.round(s/86400)+' d ago'}
