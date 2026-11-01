@@ -298,6 +298,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px}
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
 
+<script src="firebase-config.js"></script>
 <script>
 /* ================= storage (IndexedDB, falls back to localStorage) ================= */
 const DBN='shoe-stock', STORE='kv';
@@ -747,12 +748,12 @@ function cloudCard(){
     <button class="btn acc" style="width:100%;margin-top:10px" onclick="cloudSetConfig()">Connect Firebase project</button></div>`;
   if(!cloud.user)return`<div class="card" style="margin-top:12px">
     <div class="sect">Online backup &amp; sync</div>
-    <div class="hint">Project <b>${esc(c.config.projectId)}</b>. Sign in with the same account on every phone that should share this stock.</div>
+    <div class="hint">Project <b>${esc(c.config.projectId)}</b>. Sign in with the email and password of your Urban Drip account. First time? Tap <b>Create account</b> once; on other phones just sign in.</div>
     ${cloud.err?`<div class="box" style="color:var(--bad);margin-bottom:6px">${esc(cloud.err)}</div>`:''}
     <label>Email</label><input id="fbEmail" type="email" autocomplete="username" value="${esc(c.email||'')}">
     <label>Password</label><input id="fbPass" type="password" autocomplete="current-password">
     <div class="row" style="margin-top:12px"><button class="btn acc" style="flex:1" onclick="cloudSignIn(false)">Sign in</button><button class="btn ghost" style="flex:1" onclick="cloudSignIn(true)">Create account</button></div>
-    <button class="btn sm ghost" style="margin-top:10px" onclick="cloudForget()">Use another Firebase project</button></div>`;
+    ${window.URBAN_DRIP_FIREBASE?'':`<button class="btn sm ghost" style="margin-top:10px" onclick="cloudForget()">Use another Firebase project</button>`}</div>`;
   return`<div class="card" style="margin-top:12px">
     <div class="sect">Online backup &amp; sync</div>
     <div class="hint">Signed in as <b>${esc(cloud.user.email||'')}</b> on project ${esc(c.config.projectId)}.</div>
@@ -1532,6 +1533,8 @@ setInterval(()=>autoSync(),60*1000);
   S.ships.forEach(sh=>{if(sh.source==='zr'&&sh.key&&!String(sh.id).startsWith('zr-'))sh.id=zrId(sh.key);if(sh.source==='zr'&&sh.zrState&&sh.cat!=='received'&&!sh.manual){const c=mapZR(sh.zrState);if(c!==sh.cat)setCat(sh,c,prettyState(sh.zrState))}});
   if((S.settings.prodV||0)<3){repairProducts(true);S.settings.prodV=3;save()}
   render();autoSync();
+  const builtIn=window.URBAN_DRIP_FIREBASE;
+  if(builtIn&&builtIn.apiKey&&builtIn.projectId&&!(S.cloud&&S.cloud.config&&S.cloud.config.projectId===builtIn.projectId)){S.cloud=Object.assign({},S.cloud,{config:builtIn});save()}
   if(S.cloud&&S.cloud.config){cloud.state='signedout';fbInit()}
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
   if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.open)openFromUrl(e.data.open)});

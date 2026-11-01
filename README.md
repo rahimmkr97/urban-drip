@@ -37,7 +37,7 @@ service cloud.firestore {
 ```
 
 5. **Project settings (gear icon) → General → Your apps → Web (</>)** → give it a name → **Register app**. Copy the whole `const firebaseConfig = { ... }` block.
-6. In the app: **Settings → Online backup & sync** → paste the block → **Connect Firebase project** → enter an email and password → **Create account**.
+6. Easiest: put the block in `firebase-config.js` (replace `null` with it) so every phone only asks for email + password. Otherwise, in the app: **Settings → Online backup & sync** → paste the block → **Connect Firebase project** → enter an email and password → **Create account**.
 7. On any other phone: open the app, paste the same block, and **Sign in** with the same email and password. Do this before adding stock on that phone.
 
 The cloud icon at the top right shows the state: green tick = everything backed up, amber = saving, red = problem (details in Settings).
