@@ -663,15 +663,21 @@ async function fbInit(){
 }
 function stopSync(){unsub.forEach(f=>{try{f()}catch(_){}});unsub=[]}
 function startSync(){
-  stopSync();const{F,db}=fb,uid=cloud.user.uid;cloud.state='syncing';firstSnap={models:true,ships:true};
+  stopSync();const{F,db}=fb,uid=cloud.user.uid;cloud.state='syncing';
+  if(S.sync.uid!==uid){S.sync.uid=uid;S.sync.since={}}       // another account: download everything again
+  const since=S.sync.since=S.sync.since||{};
+  firstSnap={models:!since.models,ships:!since.ships};
   markDirty();
   const onErr=e=>{cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused access. Check the security rules (see README).':e.message;render()};
-  for(const col of['models','ships'])
-    unsub.push(F.onSnapshot(F.collection(db,'users',uid,col),snap=>applyRemote(col,snap),onErr));
+  for(const col of['models','ships']){
+    const ref=F.collection(db,'users',uid,col);
+    const q=since[col]?F.query(ref,F.where('_srv','>',F.Timestamp.fromMillis(since[col]-(window.SYNC_MARGIN??120000)))):ref;
+    unsub.push(F.onSnapshot(q,snap=>applyRemote(col,snap),onErr));
+  }
   unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
     const r=d.exists()?d.data():null;
     if(!r){S.sync.settingsDirty=true;S.settings._ts=S.settings._ts||Date.now();pushChanges();return}
-    if(r&&(r._ts||0)>(S.settings._ts||0)){['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','_ts'].forEach(k=>{if(r[k]!==undefined)S.settings[k]=r[k]});save();render()}
+    if(r&&(r._ts||0)>(S.settings._ts||0)){['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','_ts'].forEach(k=>{if(r[k]!==undefined)S.settings[k]=r[k]});save();render()}
   },onErr));
   pushChanges();
 }
@@ -685,13 +691,16 @@ function applyRemote(col,snap){
   snap.docChanges().forEach(ch=>{
     if(ch.type==='removed')return;
     const r=ch.doc.data(),id=ch.doc.id,k=col+'|'+id,arr=S[col];
+    const srv=r._srv&&r._srv.toMillis?r._srv.toMillis():(typeof r._srv==='number'?r._srv:0);delete r._srv;
+    if(srv>(S.sync.since[col]||0))S.sync.since[col]=srv;
     const i=arr.findIndex(x=>x.id===id),loc=i>=0?arr[i]:null;
     if(P[k]&&P[k]>=(r._ts||0))return;               // our newer change is still on its way up
     if(r.deleted){if(loc&&(loc._ts||0)<=r._ts){arr.splice(i,1);changed=true}H[k]='DEL';return}
     if(!loc||(loc._ts||0)<(r._ts||0)){if(i>=0)arr[i]=r;else arr.push(r);H[k]=recHash(r);changed=true}
   });
+  if(!S.sync.since[col])S.sync.since[col]=Date.now()-3600e3; // first full download done
   cloud.state=Object.keys(P).length?'syncing':'ok';cloud.last=Date.now();
-  if(changed){save();render()}else updateBadge();
+  if(changed){save();render()}else{updateBadge();save()}
 }
 async function pushChanges(){
   if(!fb||!cloud.user||pushing)return;
@@ -705,13 +714,13 @@ async function pushChanges(){
       for(const k of part){
         const[col,id]=k.split('|');sent[k]=P[k];
         const r=S[col].find(x=>x.id===id);
-        b.set(F.doc(db,'users',uid,col,id),r?JSON.parse(JSON.stringify(r)):{id,deleted:true,_ts:P[k]});
+        b.set(F.doc(db,'users',uid,col,id),Object.assign(r?JSON.parse(JSON.stringify(r)):{id,deleted:true,_ts:P[k]},{_srv:F.serverTimestamp()}));
       }
       await b.commit();
       part.forEach(k=>{if(P[k]===sent[k])delete P[k]});
     }
     if(S.sync.settingsDirty){
-      const st=S.settings,doc={_ts:st._ts||Date.now()};['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee'].forEach(k=>{if(st[k]!==undefined)doc[k]=st[k]});
+      const st=S.settings,doc={_ts:st._ts||Date.now()};['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel'].forEach(k=>{if(st[k]!==undefined)doc[k]=st[k]});
       S.sync.settingsDirty=false;await F.setDoc(F.doc(db,'users',uid,'meta','settings'),doc,{merge:true});
     }
     cloud.state='ok';cloud.last=Date.now();cloud.err='';
@@ -766,7 +775,7 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm('Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();await fb.A.signOut(fb.auth)}
-function cloudResync(){S.sync.h={};S.sync.settingsDirty=true;markDirty();startSync();toast('Syncing')}
+function cloudResync(){S.sync.h={};S.sync.since={};S.sync.settingsDirty=true;markDirty();startSync();toast('Syncing')}
 function cloudForget(){if(!confirm('Disconnect this Firebase project from the app?'))return;stopSync();fb=null;S.cloud=null;cloud.state='off';cloud.user=null;save();render()}
 window.addEventListener('online',()=>{if(S.cloud&&S.cloud.config&&!fb)fbInit();else pushChanges()});
 
@@ -849,7 +858,7 @@ function notifCard(){
     <div class="sect">Cancellation alerts</div>
     <div class="hint">Get a notification with the client’s reason whenever an order is cancelled on ZR Express.</div>
     ${perm==='granted'?'<div class="box" style="color:var(--ok);font-weight:650">Notifications are on for this phone.</div>':perm==='denied'?'<div class="box" style="color:var(--bad)">Notifications are blocked. Allow them for this app in your phone’s settings.</div>':perm==='unsupported'?'<div class="box">This browser can’t show notifications. On iPhone, add the app to the home screen first.</div>':'<button class="btn acc" style="width:100%" onclick="Notification.requestPermission().then(render)">Turn on notifications</button>'}
-    <label class="tog"><input type="checkbox" ${s.notifyCancel!==false?'checked':''} onchange="S.settings.notifyCancel=this.checked;save()"> Notify me when a client cancels an order</label>
+    <label class="tog"><input type="checkbox" ${s.notifyCancel!==false?'checked':''} onchange="S.settings.notifyCancel=this.checked;touchSettings();save()"> Notify me when a client cancels an order</label>
     <details style="margin-top:12px" ${v&&!s.hookUrl?'open':''}><summary class="sect" style="font-size:15px">Also when the app is closed</summary>
       <div class="hint">While the app is open it checks ZR every minute. To be notified with the app closed, ZR must tell your Vercel site directly. One-time setup:</div>
       <div class="stepn"><b>1</b> ${v?'Your push keys are ready.':'<button class="btn sm acc" onclick="makeKeys()">Create push keys</button>'}</div>

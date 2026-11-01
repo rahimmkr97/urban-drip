@@ -42,6 +42,8 @@ service cloud.firestore {
 
 The cloud icon at the top right shows the state: green tick = everything backed up, amber = saving, red = problem (details in Settings).
 The app keeps working offline; changes upload when the connection comes back.
+Each phone downloads everything once, then only what changed, which keeps you well inside Firebase's free limits (50,000 reads and 20,000 writes per day).
+Your ZR key, fees and push keys are shared between phones through Firebase, so a new phone only needs to sign in.
 If two phones edit the same model at the exact same moment, the last save wins.
 
 ## Orders & returns
