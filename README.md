@@ -72,3 +72,10 @@ Returns tab → **Swaps**. A swap is a returned pair that ZR sends to a new clie
   5. Send a test notification.
 - iPhone: push works only when the app was added to the home screen (iOS 16.4+) and opened from that icon.
 - Never upload your keys to GitHub: they only go into Vercel's Environment Variables.
+
+## Exchanges (échange)
+Returns tab → **Exchanges**. A client changes the size: ZR delivers the new pair and brings the old pair back.
+- Found automatically from ZR's exchange marking (or a note with "échange"/"exchange"). You can also tick "This order is an exchange" in an order's Details.
+- The new pair is taken from stock. The old pair comes back to stock when you tap **Old pair back in stock** or scan the parcel's label (the new or the old order's label both work).
+- The old pair is read from ZR (returned products, or the original order). If ZR doesn't say, choose the model and size on the card.
+- Dashboard: each exchange counts −200 DA (editable in Settings). Exchange parcels are not counted as new orders or best sellers.

@@ -166,6 +166,14 @@ details summary{cursor:pointer}
 .swc{width:100%;text-align:left;border:0;font-family:inherit;color:var(--ink);cursor:pointer}
 .swc .t .sz{display:inline-block;margin-left:6px;background:var(--ink);color:var(--bg);border-radius:7px;padding:1px 7px;font-size:13px}
 .p-swapped{background:var(--accs);color:var(--acc)}.ship.c-swapped{border-left-color:var(--acc)}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.kpi.wide{grid-column:1/-1}
+.exrow{display:flex;gap:10px;align-items:center;margin-top:9px;font-size:14px}
+.exrow .swv{white-space:normal;font-weight:700}
+.exc .sz{display:inline-block;margin-left:6px;background:var(--ink);color:var(--bg);border-radius:7px;padding:1px 7px;font-size:12.5px}
+.donetag{color:var(--ok);font-weight:650;font-size:13px;align-self:center;margin-right:4px}
+.seg i.n{background:var(--acc)}
+.swaptag.ex{color:var(--warn);background:var(--warnb);margin-right:6px}
 .swaptag{display:inline-block;margin-top:6px;font-size:11.5px;font-weight:700;color:var(--acc);background:var(--accs);border-radius:6px;padding:2px 8px}
 body.home .strip{display:none}
 .earn{background:var(--strip);color:var(--stripink);border-radius:var(--r1);padding:18px 18px 14px;margin-top:14px}
@@ -387,15 +395,26 @@ function readParcel(p){
     customer:(p.customer&&p.customer.name)||p.customerName||'',
     phone:(p.customer&&p.customer.phone&&(p.customer.phone.number1||p.customer.phone))||'',
     city:[addr.districtTerritoryName||addr.district||addr.districtName,addr.cityTerritoryName||addr.city||addr.cityName].filter(Boolean).join(', '),
-    amount:p.amount||p.totalAmount||'',created:p.createdAt||p.created||'',prods,note,swap:isSwap(p,note),swapRef:swapRef(p,note)
+    amount:p.amount||p.totalAmount||'',created:p.createdAt||p.created||'',prods,note,exch:isExch(p,note),swap:isSwap(p,note),swapRef:swapRef(p,note),back:backProducts(p)
   };
 }
 // swap = ZR exchange parcel (customer swaps a pair for another)
-function isSwap(p,note){
-  if(p.isExchange||p.hasExchange||p.exchange===true||p.isSwap||p.exchangeParcelId||p.originalParcelId||p.exchangeOf)return true;
-  const t=[p.type,p.parcelType,p.orderType,p.kind,p.serviceType,p.operationType,p.category,p.state&&p.state.name].filter(x=>typeof x==='string').join(' ');
-  if(/(exchange|echange|échange|swap)/i.test(t))return true;
-  return/(\b[ée]change\b|\bswap\b|\bexchange\b|r[ée]cup[ée]ration d.une chaussure)/i.test(note||'');
+// exchange = ZR "échange": client changes size, ZR delivers a new pair and brings the old one back
+function isExch(p,note){
+  if(p.isExchange||p.hasExchange||p.exchange===true||p.withExchange||p.exchangeParcelId||p.exchangeOf)return true;
+  const t=[p.type,p.parcelType,p.orderType,p.kind,p.serviceType,p.operationType,p.category,p.deliveryType].filter(x=>typeof x==='string').join(' ');
+  if(/(exchange|echange|échange)/i.test(t))return true;
+  return/(^|[^a-z])([ée]change|exchange)([^a-z]|$)/i.test(note||'');
+}
+// swap = a refused pair re-sent to another client
+function isSwap(p,note){return!!p.isSwap||/\bswap\b/i.test(note||'')}
+// the pair(s) ZR brings back in an exchange, when ZR lists them
+function backProducts(p){
+  for(const k of['returnedProducts','productsToReturn','exchangeProducts','exchangedProducts','pickupProducts','productsToPickup','productsToCollect','collectedProducts','returnProducts','oldProducts','exchange.products','exchange.returnedProducts']){
+    const v=k.split('.').reduce((a,x)=>a&&a[x],p);
+    if(Array.isArray(v)&&v.length)return v.map(x=>({name:cleanProduct(prodName(x)),size:prodSize(x),qty:Number(x&&(x.quantity||x.qty))||1})).filter(x=>x.name);
+  }
+  return[];
 }
 // the returned parcel a new order was made from, when ZR says so
 function swapRef(p,note){
@@ -539,14 +558,15 @@ function upsertParcel(raw,legacy,res){
       if((!g.modelId||!g.size)&&auto&&!legacy&&pr.name){const e=ensureProduct(pr.name,pr.price,pr.size);g=e;if(e.created)res.products++}
       else if(g.modelId&&g.size){const m=model(g.modelId);if(m&&!(g.size in m.sizes))m.sizes[g.size]=0}
       sh={id:zrId(key),key,source:'zr',tracking:p.tracking,zrId:p.zrId,product:pr.name,productSize:pr.size,note:p.note,unitPrice:pr.price,qty:pr.qty,modelId:g.modelId,size:g.size,
-          customer:p.customer,phone:p.phone,city:p.city,amount:p.amount,swap:p.swap,swapRef:p.swapRef,zrState:p.state,cat:'',stockTaken:false,legacy:!!legacy,isNew:!legacy,
+          customer:p.customer,phone:p.phone,city:p.city,amount:p.amount,swap:p.swap&&!p.exch,swapRef:p.exch?'':p.swapRef,exchange:p.exch,exchangeOf:p.exch?p.swapRef:'',backRaw:i===0?p.back:[],zrState:p.state,cat:'',stockTaken:false,legacy:!!legacy,isNew:!legacy,
           createdAt:Date.parse(p.created)||Date.now(),history:[]};
       S.ships.push(sh);setCat(sh,cat,prettyState(p.state));take(sh);res.added++;
       if(cat==='toReturn'&&!legacy)(res.cancelled=res.cancelled||[]).push(sh);
       if(cat==='returned')res.returned++;
     }else{
       if(pr.name&&!sh.product){sh.product=pr.name;sh.productSize=pr.size;sh.unitPrice=pr.price;sh.qty=pr.qty}
-      if(p.note)sh.note=p.note;if(!sh.swapManual)sh.swap=p.swap||!!sh.swapFrom;if(p.swapRef)sh.swapRef=p.swapRef;
+      if(p.note)sh.note=p.note;if(!sh.exManual){sh.exchange=!!p.exch||!!sh.exManualOn;if(p.exch){sh.exchangeOf=p.swapRef||sh.exchangeOf;if(i===0&&p.back.length)sh.backRaw=p.back}}
+      if(!sh.swapManual)sh.swap=(p.swap&&!sh.exchange)||!!sh.swapFrom;if(p.swapRef&&!sh.exchange)sh.swapRef=p.swapRef;
       Object.assign(sh,{customer:p.customer||sh.customer,phone:p.phone||sh.phone,city:p.city||sh.city,amount:p.amount||sh.amount,zrId:p.zrId||sh.zrId});
       const stateChanged=sh.zrState!==p.state;sh.zrState=p.state;
       if(sh.cat!=='received'&&!(sh.cat==='swapped'&&sh.swappedTo)&&sh.cat!==cat&&(stateChanged||!sh.manual)){
@@ -588,6 +608,7 @@ async function sync(silent){
       if(page===1&&items[0])S.settings.zrSample=JSON.stringify(items[0],null,1).slice(0,4000);
       await fillDetails(items);
       for(const raw of items)upsertParcel(raw,first,res);
+      res.exch=(res.exch||0)+resolveExchanges();
       res.swaps=(res.swaps||0)+autoLinkSwaps();
       const more=d.hasNext??d.hasNextPage??(d.totalPages?page<d.totalPages:(d.totalCount?page*100<d.totalCount:items.length===100));
       if(!more||!items.length)break;
@@ -599,6 +620,7 @@ async function sync(silent){
     if(res.products)parts.push(`${res.products} new product(s) added to stock`);
     if(!first&&res.returned)parts.push(`${res.returned} parcel(s) returned by ZR`);
     if(res.cancelled.length){await handleCancellations(res.cancelled);parts.push(`${new Set(res.cancelled.map(x=>x.tracking)).size} order(s) cancelled`)}
+    if(res.exch&&!first)parts.push(`${res.exch} exchange(s)`);
     if(res.swaps)parts.push(`${res.swaps} swap(s) found`);else if(!first&&swapSuggestions().length)parts.push(`${swapSuggestions().length} possible swap(s) to check`);
     if(!first&&res.changed&&!res.added)parts.push(`${res.changed} status update(s)`);
     if(parts.length)toast('ZR Express: '+parts.join(', '));else if(!silent)toast('ZR Express: everything is up to date');
@@ -649,7 +671,7 @@ function startSync(){
   unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
     const r=d.exists()?d.data():null;
     if(!r){S.sync.settingsDirty=true;S.settings._ts=S.settings._ts||Date.now();pushChanges();return}
-    if(r&&(r._ts||0)>(S.settings._ts||0)){['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','_ts'].forEach(k=>{if(r[k]!==undefined)S.settings[k]=r[k]});save();render()}
+    if(r&&(r._ts||0)>(S.settings._ts||0)){['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','_ts'].forEach(k=>{if(r[k]!==undefined)S.settings[k]=r[k]});save();render()}
   },onErr));
   pushChanges();
 }
@@ -689,7 +711,7 @@ async function pushChanges(){
       part.forEach(k=>{if(P[k]===sent[k])delete P[k]});
     }
     if(S.sync.settingsDirty){
-      const st=S.settings,doc={_ts:st._ts||Date.now()};['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee'].forEach(k=>{if(st[k]!==undefined)doc[k]=st[k]});
+      const st=S.settings,doc={_ts:st._ts||Date.now()};['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee'].forEach(k=>{if(st[k]!==undefined)doc[k]=st[k]});
       S.sync.settingsDirty=false;await F.setDoc(F.doc(db,'users',uid,'meta','settings'),doc,{merge:true});
     }
     cloud.state='ok';cloud.last=Date.now();cloud.err='';
@@ -857,6 +879,66 @@ function openFromUrl(u){
   }catch(_){}
 }
 
+
+/* ================= exchanges ================= */
+// ZR "échange": the client keeps the order but changes the size. ZR delivers the new pair (taken from your stock)
+// and brings the old pair back (it goes back to stock when you receive it). Costs the exchange fee (200 DA).
+function exParcels(){const seen=new Set();return S.ships.filter(x=>x.exchange&&x.tracking&&!seen.has(x.tracking)&&seen.add(x.tracking))}
+function resolveExchanges(){
+  let n=0;
+  exParcels().forEach(L=>{
+    if(L.exBack&&L.exBack.items.length)return;
+    let items=[];
+    (L.backRaw||[]).forEach(b=>{const g=guessMatch(b.name+(b.size?' '+b.size:''));let mid=g.modelId,size=b.size||g.size;
+      if(!mid&&S.settings.autoImport!==false){const e=ensureProduct(b.name,'',b.size);mid=e.modelId;size=e.size}
+      if(mid&&size){const m=model(mid);if(m&&!(size in m.sizes))m.sizes[size]=0;items.push({modelId:mid,size:String(size),qty:b.qty||1})}});
+    if(!items.length&&L.exchangeOf){
+      const ref=String(L.exchangeOf).toLowerCase(),orig=S.ships.filter(y=>y.tracking!==L.tracking&&(String(y.tracking).toLowerCase()===ref||String(y.zrId).toLowerCase()===ref));
+      if(orig.length){L.exchangeOf=orig[0].tracking;orig.forEach(o=>o.exchangedBy=L.tracking);
+        const same=orig.filter(o=>o.modelId===L.modelId);(same.length?same:orig).filter(o=>o.modelId).slice(0,Math.max(1,linesOf(L.tracking).length)).forEach(o=>items.push({modelId:o.modelId,size:String(o.size),qty:o.qty||1}))}
+    }
+    const isNew=!L.exBack;
+    L.exBack={items,received:L.exBack?L.exBack.received:false};
+    if(isNew&&!L.legacy)n++;
+  });
+  return n;
+}
+function exReceive(tr){
+  const L=linesOf(tr)[0];if(!L||!L.exBack)return;
+  const items=L.exBack.items.length?L.exBack.items:[];
+  if(!items.length){const mid=$('#exm-'+L.id)&&$('#exm-'+L.id).value,sz=$('#exs-'+L.id)&&$('#exs-'+L.id).value;if(!mid||!sz)return toast('Choose the pair that came back');items.push({modelId:mid,size:sz,qty:1});L.exBack.items=items}
+  items.forEach(it=>{const m=model(it.modelId);if(m)m.sizes[it.size]=(m.sizes[it.size]||0)+(it.qty||1)});
+  L.exBack.received=true;L.exBack.at=Date.now();L.history=L.history||[];L.history.push({at:Date.now(),cat:L.cat,note:'Exchange: old pair back in stock'});
+  save();render();toast(`${items.reduce((a,i)=>a+(i.qty||1),0)} pair(s) back in stock`);
+}
+function exUndoReceive(tr){
+  const L=linesOf(tr)[0];if(!L||!L.exBack||!L.exBack.received)return;
+  L.exBack.items.forEach(it=>{const m=model(it.modelId);if(m)m.sizes[it.size]=(m.sizes[it.size]||0)-(it.qty||1)});
+  L.exBack.received=false;save();render();
+}
+function exSizes(id){const m=model($('#exm-'+id).value);$('#exs-'+id).innerHTML=m?sortSizes(m.sizes).map(k=>`<option>${esc(k)}</option>`).join(''):'<option value="">Size</option>'}
+const itemTxt=it=>{const m=model(it.modelId);return m?`${esc(m.name)}<span class="sz">${esc(it.size)}</span>${(it.qty||1)>1?' ×'+it.qty:''}`:'?'};
+function vExchanges(){
+  const all=exParcels().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  const wait=all.filter(L=>!(L.exBack&&L.exBack.received)&&!RET(L.cat)),done=all.filter(L=>L.exBack&&L.exBack.received),failed=all.filter(L=>RET(L.cat)&&!(L.exBack&&L.exBack.received));
+  const card=L=>{const out=linesOf(L.tracking),back=(L.exBack&&L.exBack.items)||[];
+    return`<div class="card swap exc"><div class="top"><div><div class="meta" style="margin-top:0"><span><b style="color:var(--ink)">${esc(L.tracking)}</b></span><span>${esc(L.customer||'')}${L.city?', '+esc(L.city):''}</span></div></div><span class="pill p-${L.cat}">${CAT[L.cat]}</span></div>
+      <div class="exrow"><span class="swk">New pair sent</span><span class="swv">${out.map(o=>o.modelId?itemTxt({modelId:o.modelId,size:o.size,qty:o.qty}):esc(o.product||'Not read yet')).join(', ')}</span></div>
+      <div class="exrow"><span class="swk">Old pair back</span><span class="swv">${back.length?back.map(itemTxt).join(', '):(L.exBack&&L.exBack.received?'':`<span class="grid2" style="display:inline-grid;width:100%"><select id="exm-${L.id}" onchange="exSizes('${L.id}')"><option value="">Model</option>${S.models.map(m=>`<option value="${m.id}" ${m.id===L.modelId?'selected':''}>${esc(m.name)}</option>`).join('')}</select><select id="exs-${L.id}"><option value="">Size</option></select></span>`)}</span></div>
+      ${L.exchangeOf?`<div class="hint" style="margin:6px 0 0">Exchange for order ${esc(L.exchangeOf)}</div>`:''}
+      ${L.zrState?`<div class="zrs">ZR status: <b>${esc(prettyState(L.zrState))}</b>${L.note?`<span class="note">Note: ${esc(L.note)}</span>`:''}</div>`:''}
+      <div class="acts">${L.exBack&&L.exBack.received?`<span class="donetag">Old pair back in stock</span><button class="btn sm ghost" onclick="exUndoReceive('${esc(L.tracking)}')">Undo</button>`:RET(L.cat)?'':`<button class="btn sm okb" onclick="exReceive('${esc(L.tracking)}')">Old pair back in stock</button>`}<button class="btn sm ghost" onclick="openShip('${L.id}')">Details</button></div></div>`};
+  const pre=all.length&&!wait.length&&!done.length&&!failed.length;
+  setTimeout(()=>all.forEach(L=>{if(!(L.exBack&&L.exBack.items.length)&&$('#exm-'+L.id))exSizes(L.id)}),0);
+  return`<div class="hint" style="margin-top:0">A client changes the size: ZR delivers the new pair from your stock and brings the old pair back. Each exchange counts −${S.settings.exchangeFee??200} DA.</div>
+    <div class="sect" style="margin:14px 0 6px">Old pair still to come back <span class="cnt">${wait.length}</span></div>
+    ${wait.length?`<div class="list" style="margin-top:0">${wait.slice(0,80).map(card).join('')}</div>`:`<div class="box">No exchanges waiting. ZR exchanges show up here automatically.</div>`}
+    ${failed.length?`<div class="sect" style="margin:16px 0 6px">Exchange refused <span class="cnt">${failed.length}</span></div><div class="hint" style="margin-top:0">The client refused the new pair: it comes back like a normal return (Returns).</div><div class="list" style="margin-top:0">${failed.slice(0,40).map(card).join('')}</div>`:''}
+    <div class="sect" style="margin:16px 0 6px">Done <span class="cnt">${done.length}</span></div>
+    ${done.length?`<div class="list" style="margin-top:0">${done.slice(0,80).map(card).join('')}</div>`:`<div class="box">Exchanges where the old pair is back in stock show up here.</div>`}
+    <div style="margin-top:14px">${syncButton()}</div>`;
+}
+
 /* ================= swaps ================= */
 // A swap: a client refuses a pair, and ZR sends that same pair to a new client instead of back to you.
 // The returned parcel is marked "Swapped" (the pair never comes back), and the new order doesn't take a pair from stock.
@@ -889,7 +971,7 @@ function unlinkSwap(newTr){
 function autoLinkSwaps(){ // ZR names the returned parcel on the new order
   let n=0;
   S.ships.forEach(x=>{
-    if(!x.swapRef||x.swapFrom||x.notSwap)return;
+    if(!x.swapRef||x.swapFrom||x.notSwap||x.exchange)return;
     const ref=String(x.swapRef).toLowerCase();
     const r=S.ships.find(y=>y!==x&&y.tracking!==x.tracking&&(String(y.tracking).toLowerCase()===ref||String(y.zrId).toLowerCase()===ref));
     if(r&&!r.swappedTo&&linkSwap(x.tracking,r.tracking,'found on ZR'))n++;
@@ -900,7 +982,7 @@ function swapSuggestions(){
   // a new order for the same model and size as a returned pair still at ZR, created after that return
   const pool=swapPool(),out=[],used=new Set();
   if(!pool.length)return out;
-  S.ships.filter(x=>!x.swapFrom&&!x.notSwap&&!x.legacy&&x.modelId&&(ACTIVE(x.cat)||x.cat==='delivered')).sort((a,b)=>(b.swap?1:0)-(a.swap?1:0)||(a.createdAt||0)-(b.createdAt||0)).forEach(n=>{
+  S.ships.filter(x=>!x.swapFrom&&!x.notSwap&&!x.exchange&&!x.legacy&&x.modelId&&(ACTIVE(x.cat)||x.cat==='delivered')).sort((a,b)=>(b.swap?1:0)-(a.swap?1:0)||(a.createdAt||0)-(b.createdAt||0)).forEach(n=>{
     const r=pool.find(r=>!used.has(r.id)&&r.tracking!==n.tracking&&sameItem(r,n)&&(r.createdAt||0)<=(n.createdAt||0));
     if(r){used.add(r.id);out.push({n,r,flag:n.swap})}
   });
@@ -954,27 +1036,29 @@ function stats(){
   S.ships.forEach(sh=>{
     if((sh.createdAt||0)<from)return;
     const k=sh.tracking||sh.id;let o=P.get(k);
-    if(!o){o={amount:0,cats:[],returned:false,swap:false,pairs:0};P.set(k,o)}
+    if(!o){o={amount:0,cats:[],returned:false,swap:false,exch:false,pairs:0};P.set(k,o)}
     o.amount=Math.max(o.amount,Number(sh.amount)||0);o.cats.push(sh.cat);o.pairs+=sh.qty||1;
-    if(everReturned(sh))o.returned=true;if(sh.swap||sh.swapFrom)o.swap=true;
+    if(everReturned(sh))o.returned=true;if(sh.swap||sh.swapFrom)o.swap=true;if(sh.exchange)o.exch=true;
   });
-  const st={orders:P.size,active:0,delivered:0,returns:0,swaps:0,sales:0,pairsSold:0,waitingBack:0};
-  P.forEach(o=>{
+  const st={orders:0,exchanges:0,exWaiting:0,active:0,delivered:0,returns:0,swaps:0,sales:0,pairsSold:0,waitingBack:0};
+  P.forEach((o,k)=>{
+    if(o.exch){st.exchanges++;const L=linesOf(k)[0];if(L&&!(L.exBack&&L.exBack.received)&&!o.cats.some(c=>RET(c)))st.exWaiting++;return} // an exchange is not a new sale
+    st.orders++;
     if(o.swap)st.swaps++;
     if(o.returned){st.returns++;if(o.cats.some(c=>RET(c)))st.waitingBack++;return}
     if(o.cats.includes('delivered')){st.delivered++;st.sales+=o.amount;st.pairsSold+=o.pairs}
     else if(o.cats.some(ACTIVE))st.active++;
   });
-  const rf=S.settings.returnFee??200,sf=S.settings.swapFee??100;
-  st.returnCost=st.returns*rf;st.swapCost=st.swaps*sf;st.rf=rf;st.sf=sf;
-  st.earnings=st.sales-st.returnCost-st.swapCost;
+  const rf=S.settings.returnFee??200,sf=S.settings.swapFee??100,xf=S.settings.exchangeFee??200;
+  st.returnCost=st.returns*rf;st.swapCost=st.swaps*sf;st.exCost=st.exchanges*xf;st.rf=rf;st.sf=sf;st.xf=xf;
+  st.earnings=st.sales-st.returnCost-st.exCost-st.swapCost;
   const done=st.delivered+st.returns;st.rate=done?Math.round(st.delivered/done*100):null;
   let pairs=0,sizes=0,empty=0;S.models.forEach(m=>Object.values(m.sizes).forEach(v=>{pairs+=Math.max(0,v);sizes++;if(v<=0)empty++}));
   st.pairs=pairs;st.models=S.models.length;st.empty=empty;
   // best sellers: pairs delivered per model (returns don't count), then pairs ordered
   const B=new Map();
   S.ships.forEach(sh=>{
-    if((sh.createdAt||0)<from||!sh.modelId||everReturned(sh))return;const m=model(sh.modelId);if(!m)return;
+    if((sh.createdAt||0)<from||!sh.modelId||sh.exchange||everReturned(sh))return;const m=model(sh.modelId);if(!m)return;
     let b=B.get(m.id);if(!b){b={m,sold:0,ordered:0,sales:0,sizes:{}};B.set(m.id,b)}
     const q=sh.qty||1;b.ordered+=q;
     if(sh.cat==='delivered'){b.sold+=q;b.sizes[sh.size]=(b.sizes[sh.size]||0)+q;b.sales+=(Number(sh.unitPrice)||Number(m.price)||0)*q}
@@ -994,14 +1078,16 @@ function vHome(){
     <div class="earnrows">
       <div><span>Delivered orders <i>${st.delivered}</i></span><span>${da(st.sales)}</span></div>
       <div><span>Returns <i>${st.returns} × ${st.rf} DA</i></span><span class="m">${st.returnCost?'−'+da(st.returnCost):'0 DA'}</span></div>
+      <div><span>Exchanges <i>${st.exchanges} × ${st.xf} DA</i></span><span class="m">${st.exCost?'−'+da(st.exCost):'0 DA'}</span></div>
       <div><span>Swaps <i>${st.swaps} × ${st.sf} DA</i></span><span class="m">${st.swapCost?'−'+da(st.swapCost):'0 DA'}</span></div>
     </div>
   </div>
   <div class="kpis">
-    <button class="kpi" onclick="go('stock')"><b>${st.pairs}</b><span>pairs in stock</span><small>${st.models} model${st.models!==1?'s':''}${st.empty?`, ${st.empty} size${st.empty>1?'s':''} empty`:''}</small></button>
-    <button class="kpi" onclick="orderFilter='all';go('orders')"><b>${st.orders}</b><span>orders</span><small>${st.active} in progress, ${st.delivered} delivered</small></button>
+    <button class="kpi wide" onclick="go('stock')"><b>${st.pairs}</b><span>pairs in stock</span><small>${st.models} model${st.models!==1?'s':''}${st.empty?`, ${st.empty} size${st.empty>1?'s':''} empty`:''}</small></button>
+    <button class="kpi" onclick="orderFilter='all';go('orders')"><b>${st.orders}</b><span>orders</span><small>${st.active} in progress, ${st.delivered} delivered (${st.pairsSold} pair${st.pairsSold!==1?'s':''})</small></button>
     <button class="kpi" onclick="retFilter='returned';go('returns')"><b class="${st.returns?'r':''}">${st.returns}</b><span>returns</span><small>${st.waitingBack?`${st.waitingBack} not back in stock yet`:'all back in stock'}</small></button>
-    <button class="kpi" onclick="retMode='swaps';go('returns')"><b>${st.swaps}</b><span>swaps</span><small>${st.pairsSold} pair${st.pairsSold!==1?'s':''} sold</small></button>
+    <button class="kpi" onclick="retMode='exchanges';go('returns')"><b>${st.exchanges}</b><span>exchanges</span><small>${st.exWaiting?`${st.exWaiting} old pair${st.exWaiting>1?'s':''} still to come back`:'all old pairs back'}</small></button>
+    <button class="kpi" onclick="retMode='swaps';go('returns')"><b>${st.swaps}</b><span>swaps</span><small>returned pairs sent to new clients</small></button>
   </div>
   ${st.best.length?`<div class="card best"><div class="bhead">Best-selling models</div>
     ${st.best.map((b,i)=>{const top=Object.entries(b.sizes).sort((x,y)=>y[1]-x[1])[0];const max=Math.max(st.best[0].sold,1);
@@ -1015,7 +1101,7 @@ function vHome(){
     <div class="rbar" role="img" aria-label="${st.rate}% delivered, ${100-st.rate}% returned"><i style="width:${st.rate}%"></i></div>
     <div class="rleg"><span><em class="d"></em>${st.delivered} delivered</span><span><em class="r"></em>${st.returns} returned</span></div></div>`:''}
   ${(S.alerts||[]).length&&!(S.alerts||[]).some(a=>!a.read)?alertsCard():''}
-  <div class="hint" style="margin-top:12px">Counted from your ZR Express orders created ${{today:'today',week:'in the last 7 days',month:'this month',all:'since you started'}[period]}. Earnings = amount of delivered orders, minus ${st.rf} DA per return and ${st.sf} DA per swap (change the fees in Settings).</div>
+  <div class="hint" style="margin-top:12px">Counted from your ZR Express orders created ${{today:'today',week:'in the last 7 days',month:'this month',all:'since you started'}[period]}. Earnings = amount of delivered orders, minus ${st.rf} DA per return, ${st.xf} DA per exchange and ${st.sf} DA per swap (change the fees in Settings). Exchange parcels are not counted as new orders.</div>
   <div style="margin-top:12px">${syncButton()}</div>`;
 }
 
@@ -1036,9 +1122,9 @@ function render(){
   const nS=swapSuggestions().length,rb=$('#retBadge');rb.hidden=!(nRet+nS);rb.textContent=nRet+nS;
   const ls=S.settings.lastSync;
   $('#syncInfo').innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge();
-  $('h1').textContent={home:'Dashboard',stock:'Stock',orders:'Orders',returns:retMode==='swaps'?'Swaps':'Returns',settings:'Settings'}[tab];
+  $('h1').textContent={home:'Dashboard',stock:'Stock',orders:'Orders',returns:retMode==='swaps'?'Swaps':retMode==='exchanges'?'Exchanges':'Returns',settings:'Settings'}[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  $('#fab').style.display=tab==='settings'||tab==='home'||(tab==='returns'&&retMode==='swaps')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
+  $('#fab').style.display=tab==='settings'||tab==='home'||(tab==='returns'&&retMode!=='returns')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
   $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='returns'?vReturns():vSettings();
   if(tab==='stock'){const i=$('#q');if(i){i.value=q;i.oninput=e=>{q=e.target.value;$('#mlist').innerHTML=modelCards()}}}
   if(tab==='orders'){const i=$('#oq');if(i){i.value=oq;i.oninput=e=>{oq=e.target.value;listLimit=60;$('#olist').innerHTML=orderList()}}}
@@ -1098,8 +1184,10 @@ function vOrders(){
 }
 function vReturns(){
   const nSug=swapSuggestions().length;
-  const sw=`<div class="seg"><button class="${retMode==='returns'?'on':''}" onclick="retMode='returns';render()">Returns</button><button class="${retMode==='swaps'?'on':''}" onclick="retMode='swaps';render()">Swaps${nSug?`<i>${nSug}</i>`:''}</button></div>`;
+  const nEx=exParcels().filter(L=>!(L.exBack&&L.exBack.received)&&!RET(L.cat)).length;
+  const sw=`<div class="seg"><button class="${retMode==='returns'?'on':''}" onclick="retMode='returns';render()">Returns</button><button class="${retMode==='exchanges'?'on':''}" onclick="retMode='exchanges';render()">Exchanges${nEx?`<i class="n">${nEx}</i>`:''}</button><button class="${retMode==='swaps'?'on':''}" onclick="retMode='swaps';render()">Swaps${nSug?`<i>${nSug}</i>`:''}</button></div>`;
   if(retMode==='swaps')return sw+vSwaps();
+  if(retMode==='exchanges')return sw+vExchanges();
   const c={};S.ships.forEach(s=>c[s.cat]=(c[s.cat]||0)+1);
   const f=[['returned','Returned by ZR',c.returned],['toReturn','On the way back',c.toReturn],['received','Back in stock',c.received],['swapped','Swapped',c.swapped]];
   const list=S.ships.filter(s=>s.cat===retFilter).sort((a,b)=>(b.updatedAt||b.createdAt)-(a.updatedAt||a.createdAt));
@@ -1123,6 +1211,7 @@ function shipCard(s){
     ${s.customer||s.city?`<div class="who">${esc(s.customer||'')}${s.city?`<span style="color:var(--mute)">${s.customer?', ':''}${esc(s.city)}</span>`:''}</div>`:''}
     <div class="meta">${meta}</div></div>
     <span class="pill p-${s.cat}">${s.isNew?'New · ':''}${CAT[s.cat]||s.cat}</span></div>
+    ${s.exchange?`<span class="swaptag ex">Exchange${s.exchangeOf?' · for '+esc(s.exchangeOf):''}</span>`:''}${s.exchangedBy?`<span class="swaptag ex">Exchanged · see ${esc(s.exchangedBy)}</span>`:''}
     ${s.swapFrom?`<span class="swaptag">Swap · pair from ${esc(s.swapFrom)}</span>`:s.swappedTo?`<span class="swaptag">Swapped · pair sent to ${esc(s.swappedTo)}</span>`:s.swap?'<span class="swaptag">Swap</span>':''}
     ${s.zrState||s.note?`<div class="zrs">${s.zrState?`ZR status: <b>${esc(prettyState(s.zrState))}</b>`:''}${s.note?`<span class="note">Note: ${esc(s.note)}</span>`:''}${s.cancelReason?`<span class="why">Cancel reason: <b>${esc(s.cancelReason)}</b></span>`:''}</div>`:''}
     ${!m&&s.cat!=='received'?`<div class="warnline">Not linked to a model yet, so stock isn't updated.</div>`:''}
@@ -1147,7 +1236,7 @@ function vSettings(){
     <select id="sMode"><option value="proxy" ${s.mode!=='direct'?'selected':''}>Through the app's relay (recommended)</option><option value="direct" ${s.mode==='direct'?'selected':''}>Direct to api.zrexpress.app</option></select>
     <label>Relay address (leave empty if the app is hosted on Vercel)</label><input id="sProxy" value="${esc(s.proxyUrl)}" placeholder="https://your-app.vercel.app">
     <label class="tog"><input type="checkbox" id="sAuto" ${s.autoSync?'checked':''}> Check ZR for new orders automatically (every minute while the app is open)</label>
-    <div class="grid2"><div><label>Fee per return (DA)</label><input id="sRF" inputmode="numeric" value="${s.returnFee??200}"></div><div><label>Fee per swap (DA)</label><input id="sSF" inputmode="numeric" value="${s.swapFee??100}"></div></div>
+    <div class="grid3"><div><label>Per return (DA)</label><input id="sRF" inputmode="numeric" value="${s.returnFee??200}"></div><div><label>Per exchange (DA)</label><input id="sXF" inputmode="numeric" value="${s.exchangeFee??200}"></div><div><label>Per swap (DA)</label><input id="sSF" inputmode="numeric" value="${s.swapFee??100}"></div></div>
     <label class="tog"><input type="checkbox" id="sImp" ${s.autoImport!==false?'checked':''}> Add products from new ZR orders to stock automatically (at 0 pairs)</label>
     <div class="row" style="margin-top:12px"><button class="btn acc" onclick="saveSettings(true)">Save &amp; test</button><button class="btn ghost" onclick="saveSettings(false)">Save</button></div>
     <div id="testOut"></div>
@@ -1168,7 +1257,7 @@ function vSettings(){
   </div>`;
 }
 async function saveSettings(test){
-  Object.assign(S.settings,{apiKey:$('#sKey').value.trim(),tenant:$('#sTen').value.trim(),mode:$('#sMode').value,proxyUrl:$('#sProxy').value.trim(),autoSync:$('#sAuto').checked,autoImport:$('#sImp').checked,returnFee:Math.max(0,parseFloat($('#sRF').value)||0),swapFee:Math.max(0,parseFloat($('#sSF').value)||0)});
+  Object.assign(S.settings,{apiKey:$('#sKey').value.trim(),tenant:$('#sTen').value.trim(),mode:$('#sMode').value,proxyUrl:$('#sProxy').value.trim(),autoSync:$('#sAuto').checked,autoImport:$('#sImp').checked,returnFee:Math.max(0,parseFloat($('#sRF').value)||0),swapFee:Math.max(0,parseFloat($('#sSF').value)||0),exchangeFee:Math.max(0,parseFloat($('#sXF').value)||0)});
   touchSettings();save();
   if(!test)return toast('Saved');
   const o=$('#testOut');o.innerHTML='<div class="box"><span class="spin"></span> Testing…</div>';
@@ -1277,7 +1366,8 @@ function openShip(id){
   <label>Model</label><select id="lkM" onchange="fillSizes()"><option value="">— choose a model —</option>${mOpts}</select>
   <div class="grid2"><div><label>Size</label><select id="lkS"></select></div><div><label>Quantity</label><input id="lkQ" inputmode="numeric" value="${s.qty||1}"></div></div>
   <label>Status</label><select id="lkC">${Object.entries(CAT).filter(([k])=>k!=='unknown').map(([k,v])=>`<option value="${k}" ${k===s.cat?'selected':''}>${v}</option>`).join('')}</select>
-  <label class="tog"><input type="checkbox" id="lkSw" ${s.swap?'checked':''}> This order is a swap (exchange)</label>
+  <label class="tog"><input type="checkbox" id="lkEx" ${s.exchange?'checked':''}> This order is an exchange (size change, old pair comes back)</label>
+  <label class="tog"><input type="checkbox" id="lkSw" ${s.swap?'checked':''}> This order is a swap (a returned pair sent to a new client)</label>
   <div class="row" style="margin-top:14px"><button class="btn acc" style="flex:1" onclick="saveShip('${s.id}')">Save</button><button class="btn badb" onclick="delShip('${s.id}')">Delete</button></div>
   ${(s.history||[]).length?`<label>History</label><div class="box" style="margin-top:0">${s.history.slice().reverse().map(h=>`${new Date(h.at).toLocaleString()} — ${CAT[h.cat]||h.cat}${h.note?' ('+esc(h.note)+')':''}`).join('<br>')}</div>`:''}`);
   fillSizes(s.size);
@@ -1291,7 +1381,8 @@ function saveShip(id){
   if(mid&&!size)return toast('Add sizes to this model first');
   if(s.stockTaken)giveBack(s);
   s.modelId=mid;s.size=size;s.qty=qty;
-  const sw=$('#lkSw').checked;if(sw!==!!s.swap){S.ships.filter(x=>x.tracking&&x.tracking===s.tracking||x.id===s.id).forEach(x=>{x.swap=sw;x.swapManual=true})}
+  const ex=$('#lkEx').checked;if(ex!==!!s.exchange){S.ships.filter(x=>x.tracking&&x.tracking===s.tracking||x.id===s.id).forEach(x=>{x.exchange=ex;x.exManual=true;x.exManualOn=ex;if(ex){x.swap=false;x.swapManual=true}});if(ex)resolveExchanges()}
+  const sw=$('#lkSw').checked&&!ex;if(sw!==!!s.swap){S.ships.filter(x=>x.tracking&&x.tracking===s.tracking||x.id===s.id).forEach(x=>{x.swap=sw;x.swapManual=true})}
   s.manual=true;if(cat==='received'){receiveBack(s)}else{if(s.cat==='received')s.cat='';setCat(s,cat,'Set by hand');take(s)}
   save();closeSheet();toast('Saved');
 }
@@ -1368,7 +1459,19 @@ async function handleScan(text){
       <button class="btn acc" style="width:100%;margin-top:10px" onclick="openScanner()">Scan again</button>`);
     return;
   }
-  showReturn(lines[0].tracking);
+  let L0=lines[0];
+  if(!L0.exchange&&L0.exchangedBy&&!lines.some(x=>RET(x.cat)))L0=linesOf(L0.exchangedBy)[0]||L0; // old label of an exchanged order
+  if(L0.exchange&&!RET(L0.cat))return showExchange(L0.tracking);
+  showReturn(L0.tracking);
+}
+function showExchange(tr){
+  const L=linesOf(tr)[0],back=(L.exBack&&L.exBack.items)||[];
+  sheet(`<h2>${L.exBack&&L.exBack.received?'Already back in stock':'Exchange: old pair'}<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="box"><b>${esc(tr)}</b><br>${esc(L.customer||'')}${L.city?', '+esc(L.city):''}${L.zrState?`<br>ZR status: <b>${esc(prettyState(L.zrState))}</b>`:''}</div>
+    <div class="rlines">${back.length?back.map(it=>`<div class="rline"><div class="t" style="flex:1">${itemTxt(it)}</div><span class="pill p-returned">Old pair</span></div>`).join(''):`<div class="rline"><div class="grid2" style="flex:1"><select id="exm-${L.id}" onchange="exSizes('${L.id}')"><option value="">Model</option>${S.models.map(m=>`<option value="${m.id}" ${m.id===L.modelId?'selected':''}>${esc(m.name)}</option>`).join('')}</select><select id="exs-${L.id}"></select></div></div>`}</div>
+    ${L.exBack&&L.exBack.received?`<div class="box" style="color:var(--ok);font-weight:650">This old pair was already put back in stock.</div>`:`<button class="btn acc" style="width:100%;margin-top:12px;padding:16px" onclick="exReceive('${esc(tr)}');closeSheet();setTimeout(openScanner,250)">Put the old pair back in stock</button>`}
+    <button class="btn ghost" style="width:100%;margin-top:8px" onclick="openScanner()">Scan next parcel</button>`);
+  if(!back.length)exSizes(L.id);
 }
 function showReturn(tr){
   const lines=S.ships.filter(s=>s.tracking===tr),s0=lines[0];
