@@ -10,6 +10,7 @@
 
 import crypto from 'crypto';
 
+const DELIVERED = (n) => /(livre|delivered|encaiss)/.test(n) && !/(nonlivr|notdeliver|echec|failed|livreur|enlivraison|retour|return|annul|cancel)/.test(n);
 const CANCEL = /(annul|cancel|refus|retour|return|abandon|supprim|echec|failed|nonlivr|notdeliver)/;
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[\s_\-]+/g, '');
 const pick = (o, ...ks) => { for (const k of ks) { const v = k.split('.').reduce((a, x) => (a == null ? a : a[x]), o); if (v != null && v !== '') return v; } return undefined; };
@@ -93,7 +94,7 @@ export default async function handler(req, res) {
   const raw = await readRaw(req);
 
   if (req.query.test) {
-    await sendPush(sub, { title: 'Urban Drip', body: 'Notifications are working. You will be told when a client cancels an order.', tag: 'test', url: './' });
+    await sendPush(sub, { title: 'Urban Drip', body: 'Notifications are working. You will be told when an order is delivered or cancelled.', tag: 'test', url: './' });
     return res.status(200).json({ ok: true });
   }
 
@@ -109,30 +110,48 @@ export default async function handler(req, res) {
 
   let parcel = data, history = data.stateHistory || null;
   const canAsk = env.ZR_API_KEY && env.ZR_TENANT && (parcelId || tracking);
-  if (canAsk && (!state || !tracking || CANCEL.test(norm(state)))) {
+  // which alerts this phone wants: n=d (delivered), n=c (cancelled); old links without n get both
+  const want = req.query.n == null ? 'dc' : String(req.query.n);
+  if (canAsk && (!state || !tracking || CANCEL.test(norm(state)) || DELIVERED(norm(state)))) {
     try { parcel = Object.assign({}, data, await zr('parcels/' + encodeURIComponent(parcelId || tracking))); } catch (_) {}
     tracking = tracking || parcel.trackingNumber;
     state = state || pick(parcel, 'state.name', 'stateName') || '';
   }
-  // only cancellations / refusals, not every status change
+  const customer = pick(parcel, 'customer.name', 'customerName') || '';
+  const products = (parcel.orderedProducts || parcel.products || []).map((p) => p.productName || p.name).filter(Boolean).join(', ');
+  const push = async (payload) => {
+    try { await sendPush(sub, payload); }
+    catch (e) {
+      // 404/410: this phone's link expired; ZR will keep retrying otherwise
+      if (e && (e.statusCode === 404 || e.statusCode === 410)) return res.status(200).json({ ok: false, expired: true });
+      return res.status(500).json({ detail: 'Push failed: ' + (e && e.message) });
+    }
+    return null;
+  };
+
+  if (DELIVERED(norm(state))) {
+    if (!want.includes('d')) return res.status(200).json({ ok: true, skipped: 'delivered alerts off' });
+    const amount = Number(pick(parcel, 'amount', 'totalAmount')) || 0;
+    const r = await push({
+      title: `Order delivered${customer ? ' to ' + customer : ''}`,
+      body: [products || tracking, amount ? amount.toLocaleString('fr-DZ') + ' DA' : ''].filter(Boolean).join('\n'),
+      tag: 'deliv-' + (tracking || parcelId),
+      url: './?tab=orders&order=' + encodeURIComponent(tracking || '')
+    });
+    return r || res.status(200).json({ ok: true, delivered: true });
+  }
+
+  // cancellations / refusals, not every status change
+  if (!want.includes('c')) return res.status(200).json({ ok: true, skipped: 'cancel alerts off' });
   if (!CANCEL.test(norm(state)) || /retourneauvendeur|returnedto|retourrecu|returnreceived/.test(norm(state))) return res.status(200).json({ ok: true, skipped: state || 'no state' });
 
   if (canAsk && !history) { try { history = await zr('parcels/' + encodeURIComponent(parcel.id || parcelId || tracking) + '/state-history'); } catch (_) {} }
   const reason = findReason(parcel, history);
-  const customer = pick(parcel, 'customer.name', 'customerName') || '';
-  const products = (parcel.orderedProducts || parcel.products || []).map((p) => p.productName || p.name).filter(Boolean).join(', ');
-
-  try {
-    await sendPush(sub, {
-      title: `Order cancelled${customer ? ' by ' + customer : ''}`,
-      body: [products || tracking, 'Reason: ' + (reason || 'not given on ZR')].filter(Boolean).join('\n'),
-      tag: 'cancel-' + (tracking || parcelId),
-      url: './?tab=orders&order=' + encodeURIComponent(tracking || '')
-    });
-  } catch (e) {
-    // 404/410: this phone's link expired; ZR will keep retrying otherwise
-    if (e && (e.statusCode === 404 || e.statusCode === 410)) return res.status(200).json({ ok: false, expired: true });
-    return res.status(500).json({ detail: 'Push failed: ' + (e && e.message) });
-  }
-  return res.status(200).json({ ok: true, reason });
+  const r = await push({
+    title: `Order cancelled${customer ? ' by ' + customer : ''}`,
+    body: [products || tracking, 'Reason: ' + (reason || 'not given on ZR')].filter(Boolean).join('\n'),
+    tag: 'cancel-' + (tracking || parcelId),
+    url: './?tab=orders&order=' + encodeURIComponent(tracking || '')
+  });
+  return r || res.status(200).json({ ok: true, reason });
 }

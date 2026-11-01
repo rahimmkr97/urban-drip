@@ -85,3 +85,7 @@ Returns tab → **Exchanges**. A client changes the size: ZR delivers the new pa
 ## Charges (ads)
 Dashboard → **Charges**. Add each ad payment in euros with the sponsored model and date, and enter how many dinars 1 € cost you each month.
 Per model: total paid (€ and DA), pairs sold (delivered, same period) and ad cost per pair sold. The total in DA is subtracted from earnings on the Overview. Charges and rates sync between devices.
+
+## Delivered alerts & light/dark mode
+- Settings → Notifications: "Notify me when an order is delivered" and "...cancels an order". With the app closed, the phone link (Also when the app is closed) carries these choices; after changing them, copy the new link into ZR.
+- The sun/moon button at the top switches Auto (follows the phone) → Light → Dark. Also in Settings → Appearance. Saved per device.
