@@ -642,6 +642,8 @@ let fb=null,unsub=[],pushing=false,firstSnap={};
 const cloud={state:'off',user:null,last:0,err:''};
 function hashStr(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h.toString(36)+t.length}
 function recHash(r){const{_ts,...x}=r;return hashStr(JSON.stringify(x))}
+const SYNCED_SETTINGS=['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','autoImport'];
+const isEmpty=v=>v===undefined||v===null||v==='';
 function touchSettings(){S.settings._ts=Date.now();S.sync.settingsDirty=true}
 function markDirty(){
   const now=Date.now(),H=S.sync.h,P=S.sync.pending;
@@ -668,6 +670,7 @@ function startSync(){
   if(S.sync.uid!==uid){S.sync.uid=uid;S.sync.since={}}       // another account: download everything again
   const since=S.sync.since=S.sync.since||{};
   firstSnap={models:!since.models,ships:!since.ships};
+  S.sync.settingsDirty=SYNCED_SETTINGS.some(k=>!isEmpty(S.settings[k]))&&!!S.settings._ts;
   markDirty();
   const onErr=e=>{cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused access. Check the security rules (see README).':e.message;render()};
   for(const col of['models','ships']){
@@ -678,7 +681,17 @@ function startSync(){
   unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
     const r=d.exists()?d.data():null;
     if(!r){S.sync.settingsDirty=true;S.settings._ts=S.settings._ts||Date.now();pushChanges();return}
-    if(r&&(r._ts||0)>(S.settings._ts||0)){['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','_ts'].forEach(k=>{if(r[k]!==undefined)S.settings[k]=r[k]});save();render()}
+    // merge field by field: a filled value is never replaced by an empty one
+    let changed=false,needPush=false;const newer=(r._ts||0)>(S.settings._ts||0);
+    for(const k of SYNCED_SETTINGS){
+      const rv=r[k],lv=S.settings[k];
+      if(isEmpty(rv)){if(!isEmpty(lv))needPush=true;continue}
+      if(isEmpty(lv)||(newer&&JSON.stringify(rv)!==JSON.stringify(lv))){S.settings[k]=rv;changed=true}
+      else if(!newer&&JSON.stringify(rv)!==JSON.stringify(lv))needPush=true;
+    }
+    if(newer)S.settings._ts=r._ts;
+    if(needPush){S.sync.settingsDirty=true;pushChanges()}
+    if(changed){save();render();if(S.settings.apiKey&&S.settings.tenant&&!S.settings.lastSync)autoSync(true)}
   },onErr));
   pushChanges();
 }
@@ -721,7 +734,7 @@ async function pushChanges(){
       part.forEach(k=>{if(P[k]===sent[k])delete P[k]});
     }
     if(S.sync.settingsDirty){
-      const st=S.settings,doc={_ts:st._ts||Date.now()};['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel'].forEach(k=>{if(st[k]!==undefined)doc[k]=st[k]});
+      const st=S.settings,doc={_ts:st._ts||Date.now()};SYNCED_SETTINGS.forEach(k=>{if(!isEmpty(st[k]))doc[k]=st[k]}); // empty values are never uploaded
       S.sync.settingsDirty=false;await F.setDoc(F.doc(db,'users',uid,'meta','settings'),doc,{merge:true});
     }
     cloud.state='ok';cloud.last=Date.now();cloud.err='';
