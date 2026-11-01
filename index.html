@@ -50,7 +50,7 @@ textarea{resize:vertical}
 main{padding:6px 16px calc(120px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
 /* floating tab bar */
 nav{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:4px;padding:6px;border-radius:999px;background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid var(--line);box-shadow:0 12px 32px -10px rgba(15,19,32,.35)}
-nav button{border:0;background:none;color:var(--mute);height:46px;padding:0 14px;border-radius:999px;font-weight:650;font-size:13px;display:flex;align-items:center;gap:7px;position:relative;transition:background .2s,color .2s}
+nav button{border:0;background:none;color:var(--mute);height:46px;padding:0 12px;border-radius:999px;font-weight:650;font-size:13px;display:flex;align-items:center;gap:7px;position:relative;transition:background .2s,color .2s}
 nav button svg{width:21px;height:21px;flex:none}
 nav button .lb{display:none}
 nav button.on{background:var(--ink);color:var(--bg)}
@@ -131,6 +131,47 @@ nav .badge{position:absolute;top:5px;right:8px;background:var(--bad);color:#fff;
 .impf{display:grid;grid-template-columns:1fr 84px;gap:8px}
 .impf input{background:var(--card);padding:10px 12px}
 details summary{cursor:pointer}
+.swaptag{display:inline-block;margin-top:6px;font-size:11.5px;font-weight:700;color:var(--acc);background:var(--accs);border-radius:6px;padding:2px 8px}
+body.home .strip{display:none}
+.earn{background:var(--strip);color:var(--stripink);border-radius:var(--r1);padding:18px 18px 14px;margin-top:14px}
+.earn .lbl{font-size:13px;opacity:.65}
+.earn>b{display:block;font-size:40px;font-weight:850;letter-spacing:-.035em;font-variation-settings:"wdth" 125;line-height:1.05;margin:4px 0 14px;font-variant-numeric:tabular-nums}
+.earn>b.neg{color:#ff8a96}
+.earnrows{border-top:1px solid rgba(255,255,255,.14)}
+.earnrows div{display:flex;justify-content:space-between;gap:10px;padding:9px 0;font-size:14px;border-bottom:1px solid rgba(255,255,255,.08);font-variant-numeric:tabular-nums}
+.earnrows div:last-child{border-bottom:0}
+.earnrows i{font-style:normal;opacity:.55;margin-left:6px;font-size:12.5px}
+.earnrows .m{opacity:.85}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.kpi{background:var(--card);border:0;border-radius:var(--r1);padding:14px;text-align:left;box-shadow:var(--sh);color:var(--ink);font-family:inherit;display:block}
+button.kpi{cursor:pointer}button.kpi:active{transform:scale(.98)}
+.kpi b{display:block;font-size:32px;font-weight:850;letter-spacing:-.03em;font-variation-settings:"wdth" 125;line-height:1;font-variant-numeric:tabular-nums}
+.kpi b.r{color:var(--bad)}
+.kpi span{display:block;font-weight:650;font-size:14px;margin-top:6px}
+.kpi small{display:block;color:var(--mute);font-size:12px;margin-top:3px;line-height:1.3}
+.rate{margin-top:12px}
+.best{margin-top:12px;padding:14px 14px 6px}
+.bhead{font-weight:800;font-size:16px;font-variation-settings:"wdth" 112;margin-bottom:4px}
+.brow{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;border-top:1px solid var(--line);padding:11px 0;text-align:left;color:var(--ink);font-family:inherit;cursor:pointer}
+.brow:first-of-type{border-top:0}
+.brank{width:30px;height:30px;border-radius:10px;background:var(--fill);display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--mute);flex:none}
+.bph{width:52px;height:52px;border-radius:14px;background:var(--fill);object-fit:cover;display:flex;align-items:center;justify-content:center;color:var(--mute);flex:none}
+.bph svg{width:28px;height:28px}
+.bmain{flex:1;min-width:0}
+.bname{display:block;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brow.first .bname{font-size:17px;font-weight:850;font-variation-settings:"wdth" 112}
+.bsub{display:block;font-size:12.5px;color:var(--mute);margin-top:2px}
+.bbar{display:block;height:6px;border-radius:3px;background:var(--fill);margin-top:7px;overflow:hidden}
+.bbar i{display:block;height:100%;border-radius:3px;background:var(--acc)}
+.bnum{text-align:right;font-weight:850;font-size:22px;font-variation-settings:"wdth" 120;line-height:1;flex:none;font-variant-numeric:tabular-nums}
+.bnum small{display:block;font-size:11px;font-weight:500;color:var(--mute)}
+.rtop{display:flex;justify-content:space-between;align-items:baseline;font-weight:650}
+.rtop b{font-size:22px;font-weight:850;font-variation-settings:"wdth" 120}
+.rbar{height:10px;border-radius:5px;background:var(--bad);margin-top:10px;overflow:hidden;display:flex}
+.rbar i{display:block;height:100%;background:var(--ok);border-right:2px solid var(--card)}
+.rleg{display:flex;gap:16px;font-size:12.5px;color:var(--mute);margin-top:8px}
+.rleg em{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.rleg .d{background:var(--ok)}.rleg .r{background:var(--bad)}
 .rlines{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .rline{display:flex;gap:10px;align-items:center;background:var(--fill);border-radius:var(--r2);padding:12px}
 .rline .t{font-weight:800;font-variation-settings:"wdth" 110}
@@ -156,7 +197,8 @@ a.btn{text-decoration:none}
 .scrim{position:fixed;inset:0;background:rgba(9,11,17,.5);backdrop-filter:blur(3px);z-index:20;display:none}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--card);border-radius:28px 28px 0 0;max-height:92vh;overflow:auto;padding:10px 18px calc(22px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .28s cubic-bezier(.2,.9,.25,1);max-width:720px;margin:0 auto}
 .sheet::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
-.sheet.open{transform:none}
+.sheet.open{transform:none;visibility:visible;transition:transform .28s cubic-bezier(.2,.9,.25,1)}
+.sheet:not(.open){visibility:hidden;transition:transform .28s cubic-bezier(.2,.9,.25,1),visibility 0s .28s}
 .sheet h2{margin:0 0 14px;font-size:22px;font-weight:850;letter-spacing:-.03em;font-variation-settings:"wdth" 120;display:flex;align-items:center;gap:10px}
 .sheet h2 .x{margin-left:auto;border:0;background:var(--fill);color:var(--ink);width:36px;height:36px;border-radius:50%;font-size:20px;flex:none}
 label{display:block;font-size:12.5px;font-weight:600;color:var(--mute);margin:12px 0 6px}
@@ -202,7 +244,8 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px}
 <button class="fab" id="fab" aria-label="Add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
 
 <nav>
-  <button data-tab="stock" class="on" aria-label="Stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg><span class="lb">Stock</span></button>
+  <button data-tab="home" class="on" aria-label="Dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lb">Dashboard</span></button>
+  <button data-tab="stock" aria-label="Stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg><span class="lb">Stock</span></button>
   <button data-tab="orders" aria-label="Orders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l2 4v13a1 1 0 01-1 1H5a1 1 0 01-1-1V7z"/><path d="M4 7h16M9 11h6"/></svg><span class="lb">Orders</span><span class="badge" id="navBadge" hidden></span></button>
   <button data-tab="returns" aria-label="Returns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg><span class="lb">Returns</span><span class="badge" id="retBadge" hidden></span></button>
   <button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--card)"/><circle cx="15" cy="12" r="2" fill="var(--card)"/><circle cx="7" cy="18" r="2" fill="var(--card)"/></svg><span class="lb">Settings</span></button>
@@ -308,8 +351,15 @@ function readParcel(p){
     customer:(p.customer&&p.customer.name)||p.customerName||'',
     phone:(p.customer&&p.customer.phone&&(p.customer.phone.number1||p.customer.phone))||'',
     city:[addr.districtTerritoryName||addr.district||addr.districtName,addr.cityTerritoryName||addr.city||addr.cityName].filter(Boolean).join(', '),
-    amount:p.amount||p.totalAmount||'',created:p.createdAt||p.created||'',prods,note
+    amount:p.amount||p.totalAmount||'',created:p.createdAt||p.created||'',prods,note,swap:isSwap(p,note)
   };
+}
+// swap = ZR exchange parcel (customer swaps a pair for another)
+function isSwap(p,note){
+  if(p.isExchange||p.hasExchange||p.exchange===true||p.isSwap||p.exchangeParcelId||p.originalParcelId||p.exchangeOf)return true;
+  const t=[p.type,p.parcelType,p.orderType,p.kind,p.serviceType,p.operationType,p.category,p.state&&p.state.name].filter(x=>typeof x==='string').join(' ');
+  if(/(exchange|echange|échange|swap)/i.test(t))return true;
+  return/(\b[ée]change\b|\bswap\b|\bexchange\b|r[ée]cup[ée]ration d.une chaussure)/i.test(note||'');
 }
 // text that ends up in ZR order lines but is not a product
 const JUNK=/(frais|livraison|delivery|shipping|expedition|emballage|packaging|sachet|boite|echange|exchange|rembours|refund|remarque|remark|note|commentaire|comment|appel|appeler|call|urgent|fragile|confirm|cadeau|gift|telephone|adresse|address|stopdesk|stop desk|bureau|domicile|home|avant|before|merci|svp|stp|ouvrir|verifier|essayer|try|promo|reduction|discount|remise|cod|paiement|payment|total|prix|price)/i;
@@ -446,13 +496,13 @@ function upsertParcel(raw,legacy,res){
       if((!g.modelId||!g.size)&&auto&&!legacy&&pr.name){const e=ensureProduct(pr.name,pr.price,pr.size);g=e;if(e.created)res.products++}
       else if(g.modelId&&g.size){const m=model(g.modelId);if(m&&!(g.size in m.sizes))m.sizes[g.size]=0}
       sh={id:zrId(key),key,source:'zr',tracking:p.tracking,zrId:p.zrId,product:pr.name,productSize:pr.size,note:p.note,unitPrice:pr.price,qty:pr.qty,modelId:g.modelId,size:g.size,
-          customer:p.customer,phone:p.phone,city:p.city,amount:p.amount,zrState:p.state,cat:'',stockTaken:false,legacy:!!legacy,isNew:!legacy,
+          customer:p.customer,phone:p.phone,city:p.city,amount:p.amount,swap:p.swap,zrState:p.state,cat:'',stockTaken:false,legacy:!!legacy,isNew:!legacy,
           createdAt:Date.parse(p.created)||Date.now(),history:[]};
       S.ships.push(sh);setCat(sh,cat,prettyState(p.state));take(sh);res.added++;
       if(cat==='returned')res.returned++;
     }else{
       if(pr.name&&!sh.product){sh.product=pr.name;sh.productSize=pr.size;sh.unitPrice=pr.price;sh.qty=pr.qty}
-      if(p.note)sh.note=p.note;
+      if(p.note)sh.note=p.note;if(!sh.swapManual)sh.swap=p.swap;
       Object.assign(sh,{customer:p.customer||sh.customer,phone:p.phone||sh.phone,city:p.city||sh.city,amount:p.amount||sh.amount,zrId:p.zrId||sh.zrId});
       const stateChanged=sh.zrState!==p.state;sh.zrState=p.state;
       if(sh.cat!=='received'&&sh.cat!==cat&&(stateChanged||!sh.manual)){
@@ -551,7 +601,7 @@ function startSync(){
   unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
     const r=d.exists()?d.data():null;
     if(!r){S.sync.settingsDirty=true;S.settings._ts=S.settings._ts||Date.now();pushChanges();return}
-    if(r&&(r._ts||0)>(S.settings._ts||0)){['apiKey','tenant','mode','proxyUrl','countFrom','_ts'].forEach(k=>{if(r[k]!==undefined)S.settings[k]=r[k]});save();render()}
+    if(r&&(r._ts||0)>(S.settings._ts||0)){['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','_ts'].forEach(k=>{if(r[k]!==undefined)S.settings[k]=r[k]});save();render()}
   },onErr));
   pushChanges();
 }
@@ -591,7 +641,7 @@ async function pushChanges(){
       part.forEach(k=>{if(P[k]===sent[k])delete P[k]});
     }
     if(S.sync.settingsDirty){
-      const st=S.settings,doc={_ts:st._ts||Date.now()};['apiKey','tenant','mode','proxyUrl','countFrom'].forEach(k=>{if(st[k]!==undefined)doc[k]=st[k]});
+      const st=S.settings,doc={_ts:st._ts||Date.now()};['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee'].forEach(k=>{if(st[k]!==undefined)doc[k]=st[k]});
       S.sync.settingsDirty=false;await F.setDoc(F.doc(db,'users',uid,'meta','settings'),doc,{merge:true});
     }
     cloud.state='ok';cloud.last=Date.now();cloud.err='';
@@ -650,8 +700,83 @@ function cloudResync(){S.sync.h={};S.sync.settingsDirty=true;markDirty();startSy
 function cloudForget(){if(!confirm('Disconnect this Firebase project from the app?'))return;stopSync();fb=null;S.cloud=null;cloud.state='off';cloud.user=null;save();render()}
 window.addEventListener('online',()=>{if(S.cloud&&S.cloud.config&&!fb)fbInit();else pushChanges()});
 
+
+/* ================= dashboard ================= */
+let period='month';
+const PERIODS=[['today','Today'],['week','7 days'],['month','This month'],['all','All time']];
+function periodStart(){const d=new Date();d.setHours(0,0,0,0);if(period==='today')return+d;if(period==='week')return+d-6*864e5;if(period==='month'){d.setDate(1);return+d}return 0}
+function everReturned(sh){return RET(sh.cat)||(sh.history||[]).some(h=>RET(h.cat))}
+function stats(){
+  const from=periodStart(),P=new Map();
+  // one ZR parcel can hold several order lines: count each parcel once
+  S.ships.forEach(sh=>{
+    if((sh.createdAt||0)<from)return;
+    const k=sh.tracking||sh.id;let o=P.get(k);
+    if(!o){o={amount:0,cats:[],returned:false,swap:false,pairs:0};P.set(k,o)}
+    o.amount=Math.max(o.amount,Number(sh.amount)||0);o.cats.push(sh.cat);o.pairs+=sh.qty||1;
+    if(everReturned(sh))o.returned=true;if(sh.swap)o.swap=true;
+  });
+  const st={orders:P.size,active:0,delivered:0,returns:0,swaps:0,sales:0,pairsSold:0,waitingBack:0};
+  P.forEach(o=>{
+    if(o.swap)st.swaps++;
+    if(o.returned){st.returns++;if(o.cats.some(c=>RET(c)))st.waitingBack++;return}
+    if(o.cats.includes('delivered')){st.delivered++;st.sales+=o.amount;st.pairsSold+=o.pairs}
+    else if(o.cats.some(ACTIVE))st.active++;
+  });
+  const rf=S.settings.returnFee??200,sf=S.settings.swapFee??100;
+  st.returnCost=st.returns*rf;st.swapCost=st.swaps*sf;st.rf=rf;st.sf=sf;
+  st.earnings=st.sales-st.returnCost-st.swapCost;
+  const done=st.delivered+st.returns;st.rate=done?Math.round(st.delivered/done*100):null;
+  let pairs=0,sizes=0,empty=0;S.models.forEach(m=>Object.values(m.sizes).forEach(v=>{pairs+=Math.max(0,v);sizes++;if(v<=0)empty++}));
+  st.pairs=pairs;st.models=S.models.length;st.empty=empty;
+  // best sellers: pairs delivered per model (returns don't count), then pairs ordered
+  const B=new Map();
+  S.ships.forEach(sh=>{
+    if((sh.createdAt||0)<from||!sh.modelId||everReturned(sh))return;const m=model(sh.modelId);if(!m)return;
+    let b=B.get(m.id);if(!b){b={m,sold:0,ordered:0,sales:0,sizes:{}};B.set(m.id,b)}
+    const q=sh.qty||1;b.ordered+=q;
+    if(sh.cat==='delivered'){b.sold+=q;b.sizes[sh.size]=(b.sizes[sh.size]||0)+q;b.sales+=(Number(sh.unitPrice)||Number(m.price)||0)*q}
+  });
+  st.best=[...B.values()].filter(b=>b.sold||b.ordered).sort((a,b)=>b.sold-a.sold||b.ordered-a.ordered).slice(0,5);
+  return st;
+}
+const da=n=>Math.round(n).toLocaleString('fr-DZ')+' DA';
+function vHome(){
+  const st=stats(),zrOk=S.settings.apiKey&&S.settings.tenant;
+  return`${!zrOk?`<div class="box" style="margin-bottom:12px">Connect ZR Express in <a href="#" onclick="go('settings');return false">Settings</a> to fill this dashboard with your orders.</div>`:''}
+  <div class="tabs" style="margin-top:0">${PERIODS.map(([k,l])=>`<button class="${period===k?'on':''}" onclick="period='${k}';render()">${l}</button>`).join('')}</div>
+  <div class="earn">
+    <span class="lbl">Total earnings</span>
+    <b class="${st.earnings<0?'neg':''}">${da(st.earnings)}</b>
+    <div class="earnrows">
+      <div><span>Delivered orders <i>${st.delivered}</i></span><span>${da(st.sales)}</span></div>
+      <div><span>Returns <i>${st.returns} × ${st.rf} DA</i></span><span class="m">${st.returnCost?'−'+da(st.returnCost):'0 DA'}</span></div>
+      <div><span>Swaps <i>${st.swaps} × ${st.sf} DA</i></span><span class="m">${st.swapCost?'−'+da(st.swapCost):'0 DA'}</span></div>
+    </div>
+  </div>
+  <div class="kpis">
+    <button class="kpi" onclick="go('stock')"><b>${st.pairs}</b><span>pairs in stock</span><small>${st.models} model${st.models!==1?'s':''}${st.empty?`, ${st.empty} size${st.empty>1?'s':''} empty`:''}</small></button>
+    <button class="kpi" onclick="orderFilter='all';go('orders')"><b>${st.orders}</b><span>orders</span><small>${st.active} in progress, ${st.delivered} delivered</small></button>
+    <button class="kpi" onclick="retFilter='returned';go('returns')"><b class="${st.returns?'r':''}">${st.returns}</b><span>returns</span><small>${st.waitingBack?`${st.waitingBack} not back in stock yet`:'all back in stock'}</small></button>
+    <div class="kpi"><b>${st.swaps}</b><span>swaps</span><small>${st.pairsSold} pair${st.pairsSold!==1?'s':''} sold</small></div>
+  </div>
+  ${st.best.length?`<div class="card best"><div class="bhead">Best-selling models</div>
+    ${st.best.map((b,i)=>{const top=Object.entries(b.sizes).sort((x,y)=>y[1]-x[1])[0];const max=Math.max(st.best[0].sold,1);
+      return`<button class="brow${i===0?' first':''}" onclick="openModel('${b.m.id}')">
+        ${i===0?(b.m.photo?`<img class="bph" src="${b.m.photo}" alt="">`:`<span class="bph">${SHOE}</span>`):`<span class="brank">${i+1}</span>`}
+        <span class="bmain"><span class="bname">${esc(b.m.name)}</span>
+          <span class="bsub">${b.sold} sold${b.ordered>b.sold?`, ${b.ordered-b.sold} in progress`:''}${top?`, most sold size ${esc(top[0])}`:''}</span>
+          <span class="bbar"><i style="width:${Math.round(b.sold/max*100)}%"></i></span></span>
+        <span class="bnum">${b.sold}<small>pairs</small></span></button>`}).join('')}</div>`:''}
+  ${st.rate!==null?`<div class="card rate"><div class="rtop"><span>Delivery success</span><b>${st.rate}%</b></div>
+    <div class="rbar" role="img" aria-label="${st.rate}% delivered, ${100-st.rate}% returned"><i style="width:${st.rate}%"></i></div>
+    <div class="rleg"><span><em class="d"></em>${st.delivered} delivered</span><span><em class="r"></em>${st.returns} returned</span></div></div>`:''}
+  <div class="hint" style="margin-top:12px">Counted from your ZR Express orders created ${{today:'today',week:'in the last 7 days',month:'this month',all:'since you started'}[period]}. Earnings = amount of delivered orders, minus ${st.rf} DA per return and ${st.sf} DA per swap (change the fees in Settings).</div>
+  <div style="margin-top:12px">${syncButton()}</div>`;
+}
+
 /* ================= views ================= */
-let tab='stock',q='',oq='',orderFilter='all',retFilter='returned',listLimit=60;
+let tab='home',q='',oq='',orderFilter='all',retFilter='returned',listLimit=60;
 
 const FAB_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',FAB_SCAN='<svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h3v3H8zM13 13h3v3h-3zM13 9h3M8 15h3"/></svg>';
 render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge()};
@@ -666,10 +791,10 @@ function render(){
   const nb=$('#navBadge');nb.hidden=!nNew;nb.textContent=nNew;const rb=$('#retBadge');rb.hidden=!nRet;rb.textContent=nRet;
   const ls=S.settings.lastSync;
   $('#syncInfo').innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge();
-  $('h1').textContent={stock:'Stock',orders:'Orders',returns:'Returns',settings:'Settings'}[tab];
+  $('h1').textContent={home:'Dashboard',stock:'Stock',orders:'Orders',returns:'Returns',settings:'Settings'}[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  $('#fab').style.display=tab==='settings'?'none':'';$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
-  $('#view').innerHTML=tab==='stock'?vStock():tab==='orders'?vOrders():tab==='returns'?vReturns():vSettings();
+  $('#fab').style.display=tab==='settings'||tab==='home'?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
+  $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='returns'?vReturns():vSettings();
   if(tab==='stock'){const i=$('#q');if(i){i.value=q;i.oninput=e=>{q=e.target.value;$('#mlist').innerHTML=modelCards()}}}
   if(tab==='orders'){const i=$('#oq');if(i){i.value=oq;i.oninput=e=>{oq=e.target.value;listLimit=60;$('#olist').innerHTML=orderList()}}}
 }
@@ -750,6 +875,7 @@ function shipCard(s){
     ${s.customer||s.city?`<div class="who">${esc(s.customer||'')}${s.city?`<span style="color:var(--mute)">${s.customer?', ':''}${esc(s.city)}</span>`:''}</div>`:''}
     <div class="meta">${meta}</div></div>
     <span class="pill p-${s.cat}">${s.isNew?'New · ':''}${CAT[s.cat]||s.cat}</span></div>
+    ${s.swap?'<span class="swaptag">Swap</span>':''}
     ${s.zrState||s.note?`<div class="zrs">${s.zrState?`ZR status: <b>${esc(prettyState(s.zrState))}</b>`:''}${s.note?`<span class="note">Note: ${esc(s.note)}</span>`:''}</div>`:''}
     ${!m&&s.cat!=='received'?`<div class="warnline">Not linked to a model yet, so stock isn't updated.</div>`:''}
     <div class="acts">${acts}</div></div>`;
@@ -773,6 +899,7 @@ function vSettings(){
     <select id="sMode"><option value="proxy" ${s.mode!=='direct'?'selected':''}>Through the app's relay (recommended)</option><option value="direct" ${s.mode==='direct'?'selected':''}>Direct to api.zrexpress.app</option></select>
     <label>Relay address (leave empty if the app is hosted on Vercel)</label><input id="sProxy" value="${esc(s.proxyUrl)}" placeholder="https://your-app.vercel.app">
     <label class="tog"><input type="checkbox" id="sAuto" ${s.autoSync?'checked':''}> Check ZR for new orders automatically (every minute while the app is open)</label>
+    <div class="grid2"><div><label>Fee per return (DA)</label><input id="sRF" inputmode="numeric" value="${s.returnFee??200}"></div><div><label>Fee per swap (DA)</label><input id="sSF" inputmode="numeric" value="${s.swapFee??100}"></div></div>
     <label class="tog"><input type="checkbox" id="sImp" ${s.autoImport!==false?'checked':''}> Add products from new ZR orders to stock automatically (at 0 pairs)</label>
     <div class="row" style="margin-top:12px"><button class="btn acc" onclick="saveSettings(true)">Save &amp; test</button><button class="btn ghost" onclick="saveSettings(false)">Save</button></div>
     <div id="testOut"></div>
@@ -792,7 +919,7 @@ function vSettings(){
   </div>`;
 }
 async function saveSettings(test){
-  Object.assign(S.settings,{apiKey:$('#sKey').value.trim(),tenant:$('#sTen').value.trim(),mode:$('#sMode').value,proxyUrl:$('#sProxy').value.trim(),autoSync:$('#sAuto').checked,autoImport:$('#sImp').checked});
+  Object.assign(S.settings,{apiKey:$('#sKey').value.trim(),tenant:$('#sTen').value.trim(),mode:$('#sMode').value,proxyUrl:$('#sProxy').value.trim(),autoSync:$('#sAuto').checked,autoImport:$('#sImp').checked,returnFee:Math.max(0,parseFloat($('#sRF').value)||0),swapFee:Math.max(0,parseFloat($('#sSF').value)||0)});
   touchSettings();save();
   if(!test)return toast('Saved');
   const o=$('#testOut');o.innerHTML='<div class="box"><span class="spin"></span> Testing…</div>';
@@ -901,6 +1028,7 @@ function openShip(id){
   <label>Model</label><select id="lkM" onchange="fillSizes()"><option value="">— choose a model —</option>${mOpts}</select>
   <div class="grid2"><div><label>Size</label><select id="lkS"></select></div><div><label>Quantity</label><input id="lkQ" inputmode="numeric" value="${s.qty||1}"></div></div>
   <label>Status</label><select id="lkC">${Object.entries(CAT).filter(([k])=>k!=='unknown').map(([k,v])=>`<option value="${k}" ${k===s.cat?'selected':''}>${v}</option>`).join('')}</select>
+  <label class="tog"><input type="checkbox" id="lkSw" ${s.swap?'checked':''}> This order is a swap (exchange)</label>
   <div class="row" style="margin-top:14px"><button class="btn acc" style="flex:1" onclick="saveShip('${s.id}')">Save</button><button class="btn badb" onclick="delShip('${s.id}')">Delete</button></div>
   ${(s.history||[]).length?`<label>History</label><div class="box" style="margin-top:0">${s.history.slice().reverse().map(h=>`${new Date(h.at).toLocaleString()} — ${CAT[h.cat]||h.cat}${h.note?' ('+esc(h.note)+')':''}`).join('<br>')}</div>`:''}`);
   fillSizes(s.size);
@@ -914,6 +1042,7 @@ function saveShip(id){
   if(mid&&!size)return toast('Add sizes to this model first');
   if(s.stockTaken)giveBack(s);
   s.modelId=mid;s.size=size;s.qty=qty;
+  const sw=$('#lkSw').checked;if(sw!==!!s.swap){S.ships.filter(x=>x.tracking&&x.tracking===s.tracking||x.id===s.id).forEach(x=>{x.swap=sw;x.swapManual=true})}
   s.manual=true;if(cat==='received'){receiveBack(s)}else{if(s.cat==='received')s.cat='';setCat(s,cat,'Set by hand');take(s)}
   save();closeSheet();toast('Saved');
 }

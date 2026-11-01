@@ -48,3 +48,9 @@ If two phones edit the same model at the exact same moment, the last save wins.
 - **Orders** lists every ZR Express order with its exact ZR status (Not shipped yet, Ready to ship, Shipped, Delivered, Returning, Returned). While the app is open it checks ZR every minute; new orders get a blue outline and a badge.
 - Products from your ZR orders: the first fetch opens a review screen listing each product with its model name and size, so you can fix or untick lines before adding them to Stock at 0 pairs (Settings → "Review products from my ZR orders" opens it again). Delivery fees and remarks are ignored. Products in later orders are added automatically. A negative size count means pairs were ordered before you entered stock for it.
 - **Returns** lists parcels ZR has returned or is sending back. Tap **Scan a returned parcel**, point the camera at the QR code on the ZR label, and confirm: the pair goes back into stock. You can also type the tracking number.
+
+## Dashboard
+First screen of the app. For Today / 7 days / This month / All time (by order date), from your ZR orders:
+- Total earnings = amount of delivered orders − 200 DA per return − 100 DA per swap (fees editable in Settings).
+- Pairs in stock, orders, returns, swaps, delivery success rate, and best-selling models (pairs delivered; returned pairs don't count).
+- Swaps are detected from ZR's exchange flag or a note mentioning "échange"/"swap"; you can also tick "This order is a swap" in an order's Details.
