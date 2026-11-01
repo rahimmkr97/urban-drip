@@ -111,6 +111,7 @@ nav .badge{position:absolute;top:5px;right:8px;background:var(--bad);color:#fff;
 .ship.isnew{box-shadow:0 0 0 2px var(--acc),var(--sh)}
 .zrs{font-size:12.5px;color:var(--mute);margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
 .zrs b{color:var(--ink);font-weight:650}
+.zrs .note{display:block;margin-top:3px;font-style:italic}
 .tog{display:flex!important;gap:10px;align-items:flex-start;color:var(--ink)!important;font-size:14px!important;font-weight:500!important;margin:12px 0 0!important}
 .tog input{width:20px;height:20px;flex:none;accent-color:var(--acc);margin-top:1px}
 .scanbig{padding:18px;font-size:16px}
@@ -298,8 +299,8 @@ function readParcel(p){
   const list=p.orderedProducts||p.products||p.items||p.orderItems||p.parcelProducts||[];
   let prods=(Array.isArray(list)?list:[]).map(x=>({name:cleanProduct(prodName(x)),size:prodSize(x),qty:Number(x&&(x.quantity||x.qty||x.quantite))||1,sku:(x&&(x.productSku||x.sku||x.reference))||'',price:(x&&(x.unitPrice||x.price||x.prix))||''}))
     .filter(x=>x.name&&!isJunk(x.name));
-  if(!prods.length)prods=splitDescription(p.description||p.productName||p.designation||p.content||'');
-  if(!prods.length)prods=[{name:'',size:'',qty:1,sku:'',price:''}];
+  if(!prods.length)prods=[{name:'',size:'',qty:1,sku:'',price:''}]; // products are read from the full order (fillDetails), never from the note
+  const note=String(p.description||p.remark||p.note||p.comment||'').trim();
   const addr=p.deliveryAddress||{};
   return{
     zrId:p.id||'',tracking:p.trackingNumber||p.tracking||p.id,
@@ -307,7 +308,7 @@ function readParcel(p){
     customer:(p.customer&&p.customer.name)||p.customerName||'',
     phone:(p.customer&&p.customer.phone&&(p.customer.phone.number1||p.customer.phone))||'',
     city:[addr.districtTerritoryName||addr.district||addr.districtName,addr.cityTerritoryName||addr.city||addr.cityName].filter(Boolean).join(', '),
-    amount:p.amount||p.totalAmount||'',created:p.createdAt||p.created||'',prods
+    amount:p.amount||p.totalAmount||'',created:p.createdAt||p.created||'',prods,note
   };
 }
 // text that ends up in ZR order lines but is not a product
@@ -391,7 +392,7 @@ function importProducts(){
   impGroups=productGroups();const todo=impGroups.filter(g=>g.todo.length),done=impGroups.filter(g=>!g.todo.length);
   const auto=S.models.filter(m=>m.fromZR&&!m.photo&&Object.values(m.sizes).every(v=>v<=0));
   sheet(`<h2>Products from ZR orders<button class="x" onclick="closeSheet()">×</button></h2>
-    ${!impGroups.length?`<div class="box">No products found in your ZR orders yet. Tap <b>Check ZR Express now</b> in Orders first.${S.settings.zrSample?' If you already did, ZR may store products somewhere the app doesn’t read yet: send a screenshot of “What ZR sends” below.':''}</div>`:''}
+    ${!impGroups.length?`<div class="box">${syncing?'<span class="spin"></span> Reading products from your ZR orders. This screen fills in when it’s done.':'No products found in your ZR orders yet. Tap <b>Read products from ZR again</b> below.'}</div>`:''}
     ${todo.length?`<div class="hint">Each line is a product as written in your ZR orders. Check the model name and size, untick anything that isn’t a shoe, then add them. Lines with no size found start unticked. Same model name = same model with several sizes.</div>
     <datalist id="mnames">${S.models.map(m=>`<option value="${esc(m.name)}">`).join('')}</datalist>
     <div class="implist">${todo.map((g,i)=>`<div class="imp">
@@ -400,8 +401,19 @@ function importProducts(){
     <button class="btn acc" style="width:100%;margin-top:12px;padding:16px" onclick="confirmImport()">Add ${todo.length} product${todo.length>1?'s':''} to stock at 0 pairs</button>`
     :impGroups.length?`<div class="box" style="color:var(--ok);font-weight:650">Every product from your ZR orders is in stock.</div>`:''}
     ${done.length?`<details style="margin-top:12px"><summary class="hint">Already in stock (${done.length})</summary>${done.map(g=>{const sh=g.ships.find(x=>x.modelId)||{};const m=model(sh.modelId);return`<div class="hint">${esc(g.raw)} → <b>${m?esc(m.name)+' '+esc(sh.size):'?'}</b></div>`}).join('')}</details>`:''}
+    <button class="btn ghost" style="width:100%;margin-top:10px" onclick="repairProducts(false)" ${syncing?'disabled':''}>Read products from ZR again</button>
     ${auto.length?`<button class="btn ghost" style="width:100%;margin-top:10px" onclick="resetAutoProducts()">Start over: remove ${auto.length} product${auto.length>1?'s':''} added from ZR that still have 0 pairs</button>`:''}
     ${S.settings.zrSample?`<details style="margin-top:12px"><summary class="hint">What ZR sends for one order (send me a screenshot if products look wrong)</summary><pre class="box">${esc(S.settings.zrDetailSample||S.settings.zrSample)}</pre></details>`:''}`);
+}
+function repairProducts(silent){
+  // forget product names taken from order notes, remove stock items made from them (never given stock), read products again
+  const bad=S.models.filter(m=>m.fromZR&&!m.photo&&Object.values(m.sizes).every(v=>v<=0)),ids=new Set(bad.map(m=>m.id));
+  S.ships.forEach(sh=>{if(sh.source!=='zr')return;if(ids.has(sh.modelId)){sh.modelId='';sh.size='';sh.stockTaken=false}
+    if(!sh.modelId){if(sh.product&&!sh.note)sh.note=sh.product;sh.product='';sh.productSize='';sh.review=true}});
+  S.models=S.models.filter(m=>!ids.has(m.id));S.sync.dt={};S.settings.zrDetailSample='';
+  S.settings.reviewAfter=true;
+  if(!silent){save();closeSheet();toast('Reading your products from ZR again');S.settings.lastSync=0;sync(false)}
+  return bad.length;
 }
 function confirmImport(){
   const todo=impGroups.filter(g=>g.todo.length);let made=0,linked=0;
@@ -409,7 +421,7 @@ function confirmImport(){
     if(!$('#ic'+i).checked)return;
     const name=$('#in'+i).value.trim(),size=$('#is'+i).value.trim().replace(',','.')||'One size';if(!name)return;
     const e=ensureProduct(g.raw,g.price,null,name,size);if(e.created)made++;
-    g.todo.forEach(sh=>{sh.modelId=e.modelId;sh.size=e.size;take(sh);linked++});
+    g.todo.forEach(sh=>{sh.modelId=e.modelId;sh.size=e.size;sh.review=false;if(!sh.stockTaken)sh.legacy=true;linked++}); // orders from before your stock count: history only
   });
   save();closeSheet();go('stock');toast(`${made} model(s) added, ${linked} order(s) linked. Now enter your real stock counts.`);
 }
@@ -431,36 +443,44 @@ function upsertParcel(raw,legacy,res){
     if(!sh){
       let g=guessMatch(pr.name+' '+pr.sku);
       if(pr.size&&g.modelId){const m=model(g.modelId);if(m&&!norm(pr.name).includes(norm(m.name)))g={modelId:'',size:''};else g.size=pr.size}
-      if((!g.modelId||!g.size)&&auto&&!legacy&&pr.name&&!(pr.fromText&&parseProduct(pr.name,pr.size).size==='One size')){const e=ensureProduct(pr.name,pr.price,pr.size);g=e;if(e.created)res.products++}
+      if((!g.modelId||!g.size)&&auto&&!legacy&&pr.name){const e=ensureProduct(pr.name,pr.price,pr.size);g=e;if(e.created)res.products++}
       else if(g.modelId&&g.size){const m=model(g.modelId);if(m&&!(g.size in m.sizes))m.sizes[g.size]=0}
-      sh={id:zrId(key),key,source:'zr',tracking:p.tracking,zrId:p.zrId,product:pr.name,productSize:pr.size,prodFromText:!!pr.fromText,unitPrice:pr.price,qty:pr.qty,modelId:g.modelId,size:g.size,
+      sh={id:zrId(key),key,source:'zr',tracking:p.tracking,zrId:p.zrId,product:pr.name,productSize:pr.size,note:p.note,unitPrice:pr.price,qty:pr.qty,modelId:g.modelId,size:g.size,
           customer:p.customer,phone:p.phone,city:p.city,amount:p.amount,zrState:p.state,cat:'',stockTaken:false,legacy:!!legacy,isNew:!legacy,
           createdAt:Date.parse(p.created)||Date.now(),history:[]};
       S.ships.push(sh);setCat(sh,cat,prettyState(p.state));take(sh);res.added++;
       if(cat==='returned')res.returned++;
     }else{
       if(pr.name&&!sh.product){sh.product=pr.name;sh.productSize=pr.size;sh.unitPrice=pr.price;sh.qty=pr.qty}
+      if(p.note)sh.note=p.note;
       Object.assign(sh,{customer:p.customer||sh.customer,phone:p.phone||sh.phone,city:p.city||sh.city,amount:p.amount||sh.amount,zrId:p.zrId||sh.zrId});
       const stateChanged=sh.zrState!==p.state;sh.zrState=p.state;
       if(sh.cat!=='received'&&sh.cat!==cat&&(stateChanged||!sh.manual)){
         const was=sh.cat;setCat(sh,cat,prettyState(p.state));sh.manual=false;if(stateChanged)res.changed++;
         if(cat==='returned'&&was!=='returned')res.returned++;
       }
-      if(!sh.modelId&&auto&&!sh.legacy&&sh.product&&sh.cat!=='received'){const g=ensureProduct(sh.product,sh.unitPrice,sh.productSize);if(g.created)res.products++;sh.modelId=g.modelId;sh.size=g.size;take(sh)}
+      if(!sh.modelId&&auto&&!sh.legacy&&!sh.review&&sh.product&&sh.cat!=='received'){const g=ensureProduct(sh.product,sh.unitPrice,sh.productSize);if(g.created)res.products++;sh.modelId=g.modelId;sh.size=g.size;take(sh)}
     }
   });
   return p;
 }
 function hasProducts(raw){const l=raw.orderedProducts||raw.products||raw.items||raw.orderItems||raw.parcelProducts;return Array.isArray(l)&&l.length>0}
+let detailNote='';
 async function fillDetails(items){
-  // the order list may only hold a summary: open each new order once to read its products
-  const need=items.filter(r=>!hasProducts(r)&&(r.id||r.trackingNumber)&&!S.ships.some(x=>x.tracking===(r.trackingNumber||r.tracking||r.id)&&x.product)).slice(0,80);
-  for(let i=0;i<need.length;i+=4){
-    await Promise.all(need.slice(i,i+4).map(async r=>{
-      try{const d=await zr('parcels/'+encodeURIComponent(r.id||r.trackingNumber));const full=d&&(d.data&&!Array.isArray(d.data)?d.data:d);
-        if(full&&typeof full==='object'){if(!S.settings.zrDetailSample)S.settings.zrDetailSample=JSON.stringify(full,null,1).slice(0,4000);Object.assign(r,full)}}catch(_){}
+  // ZR's order list only holds a summary: open each order once to read its products
+  const T=S.sync.dt=S.sync.dt||{};
+  const need=items.filter(r=>{const tr=r.trackingNumber||r.tracking||r.id;return!hasProducts(r)&&(r.id||tr)&&!S.ships.some(x=>x.tracking===tr&&x.product)&&(T[tr]||0)<2}).slice(0,400);
+  let done=0;
+  for(let i=0;i<need.length;i+=6){
+    await Promise.all(need.slice(i,i+6).map(async r=>{
+      const tr=r.trackingNumber||r.tracking||r.id;T[tr]=(T[tr]||0)+1;
+      try{const d=await zr('parcels/'+encodeURIComponent(r.id||tr));const full=d&&(d.data&&!Array.isArray(d.data)?d.data:d);
+        if(full&&typeof full==='object'){if(!S.settings.zrDetailSample)S.settings.zrDetailSample=JSON.stringify(full,null,1).slice(0,5000);Object.assign(r,full);if(hasProducts(full))delete T[tr]}}catch(_){}
+      done++;
     }));
+    detailNote=`Reading products ${done}/${need.length}`;render.header();
   }
+  detailNote='';
 }
 let syncing=false;
 async function sync(silent){
@@ -477,7 +497,7 @@ async function sync(silent){
       if(!more||!items.length)break;
     }
     S.settings.lastSync=Date.now();S.settings.lastError='';if(first){S.settings.countFrom=Date.now();touchSettings()}save();
-    if(first&&productGroups().some(g=>g.todo.length))setTimeout(importProducts,300);
+    if((first||S.settings.reviewAfter||$('#sheet').classList.contains('open')&&$('#sheet h2')&&/Products from ZR/.test($('#sheet h2').textContent))&&productGroups().some(g=>g.todo.length)){S.settings.reviewAfter=false;setTimeout(importProducts,300)}
     const parts=[];
     if(first)parts.push(`${res.added} order line(s) imported`);else if(res.added)parts.push(`${res.added} new order(s)`);
     if(res.products)parts.push(`${res.products} new product(s) added to stock`);
@@ -634,7 +654,7 @@ window.addEventListener('online',()=>{if(S.cloud&&S.cloud.config&&!fb)fbInit();e
 let tab='stock',q='',oq='',orderFilter='all',retFilter='returned',listLimit=60;
 
 const FAB_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',FAB_SCAN='<svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h3v3H8zM13 13h3v3h-3zM13 9h3M8 15h3"/></svg>';
-render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=(syncing?'<span class="spin"></span> Syncing ZR':(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge()};
+render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge()};
 function render(){
   // stats
   let pairs=0;S.models.forEach(m=>Object.values(m.sizes).forEach(v=>pairs+=Math.max(0,v)));
@@ -645,7 +665,7 @@ function render(){
   const nNew=S.ships.filter(s=>s.isNew).length,nRet=S.ships.filter(s=>s.cat==='returned').length;
   const nb=$('#navBadge');nb.hidden=!nNew;nb.textContent=nNew;const rb=$('#retBadge');rb.hidden=!nRet;rb.textContent=nRet;
   const ls=S.settings.lastSync;
-  $('#syncInfo').innerHTML=(syncing?'<span class="spin"></span> Syncing ZR':(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge();
+  $('#syncInfo').innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge();
   $('h1').textContent={stock:'Stock',orders:'Orders',returns:'Returns',settings:'Settings'}[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   $('#fab').style.display=tab==='settings'?'none':'';$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
@@ -719,7 +739,7 @@ function vReturns(){
 }
 function shipCard(s){
   const m=model(s.modelId);
-  const title=m?`${esc(m.name)}<span class="sz">${esc(s.size||'?')}</span>${s.qty>1?` <span style="color:var(--mute);font-size:14px">×${s.qty}</span>`:''}`:`<span style="color:var(--bad)">${esc(s.product||'Unlinked parcel')}</span>`;
+  const title=m?`${esc(m.name)}<span class="sz">${esc(s.size||'?')}</span>${s.qty>1?` <span style="color:var(--mute);font-size:14px">×${s.qty}</span>`:''}`:`<span style="color:var(--bad)">${esc(s.product||'Product not read yet')}</span>`;
   let acts='';
   if(RET(s.cat))acts+=`<button class="btn sm okb" onclick="act('${s.id}','recv')">Back in stock</button>`;
   if(s.source!=='zr'&&ACTIVE(s.cat))acts+=`<button class="btn sm okb" onclick="act('${s.id}','del')">Delivered</button><button class="btn sm badb" onclick="act('${s.id}','ret')">Cancelled</button>`;
@@ -730,7 +750,7 @@ function shipCard(s){
     ${s.customer||s.city?`<div class="who">${esc(s.customer||'')}${s.city?`<span style="color:var(--mute)">${s.customer?', ':''}${esc(s.city)}</span>`:''}</div>`:''}
     <div class="meta">${meta}</div></div>
     <span class="pill p-${s.cat}">${s.isNew?'New · ':''}${CAT[s.cat]||s.cat}</span></div>
-    ${s.zrState?`<div class="zrs">ZR status: <b>${esc(prettyState(s.zrState))}</b></div>`:''}
+    ${s.zrState||s.note?`<div class="zrs">${s.zrState?`ZR status: <b>${esc(prettyState(s.zrState))}</b>`:''}${s.note?`<span class="note">Note: ${esc(s.note)}</span>`:''}</div>`:''}
     ${!m&&s.cat!=='received'?`<div class="warnline">Not linked to a model yet, so stock isn't updated.</div>`:''}
     <div class="acts">${acts}</div></div>`;
 }
@@ -1019,6 +1039,7 @@ setInterval(()=>autoSync(),60*1000);
   const d=await load();if(d){S=d;S.settings=Object.assign({apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},d.settings||{})}
   S.sync=S.sync||{h:{},pending:{}};S.sync.h=S.sync.h||{};S.sync.pending=S.sync.pending||{};
   S.ships.forEach(sh=>{if(sh.source==='zr'&&sh.key&&!String(sh.id).startsWith('zr-'))sh.id=zrId(sh.key);if(sh.source==='zr'&&sh.zrState&&sh.cat!=='received'&&!sh.manual){const c=mapZR(sh.zrState);if(c!==sh.cat)setCat(sh,c,prettyState(sh.zrState))}});
+  if((S.settings.prodV||0)<3){repairProducts(true);S.settings.prodV=3;save()}
   render();autoSync();
   if(S.cloud&&S.cloud.config){cloud.state='signedout';fbInit()}
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
