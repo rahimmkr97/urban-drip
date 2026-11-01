@@ -81,3 +81,7 @@ Returns tab → **Exchanges**. A client changes the size: ZR delivers the new pa
 - The new pair is taken from stock. The old pair comes back to stock when you tap **Old pair back in stock** or scan the parcel's label (the new or the old order's label both work).
 - The old pair is read from ZR (returned products, or the original order). If ZR doesn't say, choose the model and size on the card.
 - Dashboard: each exchange counts −200 DA (editable in Settings). Exchange parcels are not counted as new orders or best sellers.
+
+## Charges (ads)
+Dashboard → **Charges**. Add each ad payment in euros with the sponsored model and date, and enter how many dinars 1 € cost you each month.
+Per model: total paid (€ and DA), pairs sold (delivered, same period) and ad cost per pair sold. The total in DA is subtracted from earnings on the Overview. Charges and rates sync between devices.

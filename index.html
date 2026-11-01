@@ -149,6 +149,20 @@ details summary{cursor:pointer}
 .envr span{font-weight:700;flex:none}
 .envr code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
 .envr .btn{background:var(--card)}
+.chg .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.chg .t{font-weight:800;font-size:16px;font-variation-settings:"wdth" 110}
+.chgda{font-size:18px;font-weight:850;font-variation-settings:"wdth" 120;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chgrow{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding-top:8px;margin-top:8px;border-top:1px dashed var(--line);font-variant-numeric:tabular-nums}
+.chgrow>span:first-child{color:var(--mute)}
+.chgrow i{font-style:normal;color:var(--mute);font-size:12.5px}
+.rates{display:flex;flex-direction:column;gap:6px;background:var(--card);border-radius:var(--r1);padding:12px;box-shadow:var(--sh)}
+.rate-r{display:flex;align-items:center;gap:10px;font-size:14px}
+.rate-r span:first-child{flex:1;text-transform:capitalize}
+.rate-r input{width:110px;padding:9px 10px;text-align:right}
+.rate-r .u{color:var(--mute);font-size:13px;width:22px}
+.chgl{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;text-align:left;font-family:inherit;color:var(--ink);cursor:pointer;align-items:center}
+.chgl small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
+.chgl .amt{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .seg{display:flex;background:var(--card);border-radius:999px;padding:4px;box-shadow:var(--sh);margin-bottom:14px}
 .seg button{flex:1;border:0;background:none;border-radius:999px;padding:10px;font-weight:700;font-size:14px;color:var(--mute);display:flex;justify-content:center;gap:6px;align-items:center}
 .seg button.on{background:var(--ink);color:var(--bg)}
@@ -317,7 +331,7 @@ function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{
 },150)}
 
 /* ================= state ================= */
-let S={models:[],ships:[],settings:{apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},sync:{h:{},pending:{}},cloud:null};
+let S={models:[],ships:[],charges:[],settings:{apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},sync:{h:{},pending:{}},cloud:null};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const zrId=k=>'zr-'+String(k).replace(/[^\w.-]/g,'_');
 const $=s=>document.querySelector(s);
@@ -361,12 +375,12 @@ function mapZR(name){
   if(!n)return'unknown';
   // return finished: the parcel is back with you / at your ZR agency
   if(/(retourne?e?s?(au|a)?(vendeur|fournisseur|expediteur|marchand|client)|returnedto(supplier|sender|seller|merchant|vendor)|retourrecu|retourre(c|ç)u|returnreceived|retourlivre|retourvalide|retourtermine|rendu|retourpaye|retourremis|returncompleted|returned$)/.test(n))return'returned';
-  if(/(reexpedi|redispatch|reaffect|redistribu|reattribu|swapped|exchanged|echangee?$|transfereaunautreclient|renvoyeaunautre)/.test(n))return'swapped';
+  if(/swap/.test(n))return'swapped';
   if(/(annul|cancel|supprim|deleted|refus|retour|return|echangeechoue|abandon)/.test(n))return'toReturn';
   if(/^(pretaexpedier|pretpourexpedition|readytodispatch|readytoship|readyforpickup|pretpourramassage|pret$)/.test(n))return'ready';
   if(/^(commanderecue|orderreceived|enpreparation|preparation|pending|created|nouveau|nouvelle|new|averifier|enattente|pasencoreexpedie|pasencoreramasse|draft|brouillon|confirme$|confirmed$)/.test(n))return'pending';
   if(/(livre|delivered|encaiss|paid|paye)/.test(n)&&!/(nonlivre|notdelivered|echec|failed|livreur|enlivraison)/.test(n))return'delivered';
-  if(/(transit|outfordelivery|sortie?enlivraison|enlivraison|hub|transfer|dispatch|expedie|shipped|ramasse|pickedup|attempt|tentative|echec|failed|station|centre|wilaya|confirmeaubureau|bureau|alert|reporte|postpone|livreur|ondelivery|enroute|encours)/.test(n))return'out';
+  if(/(reaffect|reexpedi|redispatch|reattribu|redistribu|transit|outfordelivery|sortie?enlivraison|enlivraison|hub|transfer|dispatch|expedie|shipped|ramasse|pickedup|attempt|tentative|echec|failed|station|centre|wilaya|confirmeaubureau|bureau|alert|reporte|postpone|livreur|ondelivery|enroute|encours)/.test(n))return'out';
   return'unknown';
 }
 function apiBase(){
@@ -409,7 +423,11 @@ function isExch(p,note){
   return/(^|[^a-z])([ée]change|exchange)([^a-z]|$)/i.test(note||'');
 }
 // swap = a refused pair re-sent to another client
-function isSwap(p,note){return!!p.isSwap||/\bswap\b/i.test(note||'')}
+function isSwap(p,note){
+  if(p.isSwap===true||p.swap===true||p.hasSwap===true||p.isSwapped===true)return true;
+  const t=[p.type,p.parcelType,p.orderType,p.kind,p.serviceType,p.operationType,p.category,p.source,p.origin].filter(x=>typeof x==='string').join(' ');
+  return/swap/i.test(t)||/\bswap\b/i.test(note||'');
+}
 // the pair(s) ZR brings back in an exchange, when ZR lists them
 function backProducts(p){
   for(const k of['returnedProducts','productsToReturn','exchangeProducts','exchangedProducts','pickupProducts','productsToPickup','productsToCollect','collectedProducts','returnProducts','oldProducts','exchange.products','exchange.returnedProducts']){
@@ -643,12 +661,13 @@ let fb=null,unsub=[],pushing=false,firstSnap={};
 const cloud={state:'off',user:null,last:0,err:''};
 function hashStr(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h.toString(36)+t.length}
 function recHash(r){const{_ts,...x}=r;return hashStr(JSON.stringify(x))}
-const SYNCED_SETTINGS=['apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','autoImport'];
+const SYNC_COLS=['models','ships','charges'];
+const SYNCED_SETTINGS=['rates','apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','autoImport'];
 const isEmpty=v=>v===undefined||v===null||v==='';
 function touchSettings(){S.settings._ts=Date.now();S.sync.settingsDirty=true;setTimeout(syncSettingsNow,0)}
 function markDirty(){
   const now=Date.now(),H=S.sync.h,P=S.sync.pending;
-  for(const col of['models','ships']){
+  for(const col of SYNC_COLS){
     const ids=new Set();
     for(const r of S[col]){ids.add(r.id);const k=col+'|'+r.id,h=recHash(r);if(H[k]!==h){H[k]=h;r._ts=now;P[k]=now}}
     for(const k in H)if(k.startsWith(col+'|')&&H[k]!=='DEL'&&!ids.has(k.slice(col.length+1))){H[k]='DEL';P[k]=now}
@@ -670,10 +689,10 @@ function startSync(){
   stopSync();const{F,db}=fb,uid=cloud.user.uid;cloud.state='syncing';
   if(S.sync.uid!==uid){S.sync.uid=uid;S.sync.since={}}       // another account: download everything again
   const since=S.sync.since=S.sync.since||{};
-  firstSnap={models:!since.models,ships:!since.ships};
+  firstSnap={models:!since.models,ships:!since.ships,charges:!since.charges};
   markDirty();
   const onErr=e=>{cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused access. Check the security rules (see README).':e.message;render()};
-  for(const col of['models','ships']){
+  for(const col of SYNC_COLS){
     const ref=F.collection(db,'users',uid,col);
     const q=since[col]?F.query(ref,F.where('_srv','>',F.Timestamp.fromMillis(since[col]-(window.SYNC_MARGIN??120000)))):ref;
     unsub.push(F.onSnapshot(q,snap=>applyRemote(col,snap),onErr));
@@ -810,7 +829,7 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm('Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();await fb.A.signOut(fb.auth)}
-const APP_VERSION='15.1';
+const APP_VERSION='16.0';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -1040,7 +1059,7 @@ function unlinkSwap(newTr){
 function autoLinkSwaps(){ // ZR names the returned parcel on the new order
   let n=0;
   S.ships.forEach(x=>{
-    if(!x.swapRef||x.swapFrom||x.notSwap||x.exchange)return;
+    if(!x.swap||!x.swapRef||x.swapFrom||x.notSwap||x.exchange)return; // only orders ZR marks as swaps
     const ref=String(x.swapRef).toLowerCase();
     const r=S.ships.find(y=>y!==x&&y.tracking!==x.tracking&&(String(y.tracking).toLowerCase()===ref||String(y.zrId).toLowerCase()===ref));
     if(r&&!r.swappedTo&&linkSwap(x.tracking,r.tracking,'found on ZR'))n++;
@@ -1051,9 +1070,9 @@ function swapSuggestions(){
   // a new order for the same model and size as a returned pair still at ZR, created after that return
   const pool=swapPool(),out=[],used=new Set();
   if(!pool.length)return out;
-  S.ships.filter(x=>!x.swapFrom&&!x.notSwap&&!x.exchange&&!x.legacy&&x.modelId&&(ACTIVE(x.cat)||x.cat==='delivered')).sort((a,b)=>(b.swap?1:0)-(a.swap?1:0)||(a.createdAt||0)-(b.createdAt||0)).forEach(n=>{
+  S.ships.filter(x=>x.swap&&!x.swapFrom&&!x.notSwap&&!x.exchange&&x.modelId&&(ACTIVE(x.cat)||x.cat==='delivered')).sort((a,b)=>(b.swap?1:0)-(a.swap?1:0)||(a.createdAt||0)-(b.createdAt||0)).forEach(n=>{
     const r=pool.find(r=>!used.has(r.id)&&r.tracking!==n.tracking&&sameItem(r,n)&&(r.createdAt||0)<=(n.createdAt||0));
-    if(r){used.add(r.id);out.push({n,r,flag:n.swap})}
+    out.push({n,r,flag:true});if(r)used.add(r.id);
   });
   return out;
 }
@@ -1063,15 +1082,16 @@ function vSwaps(){
   const line=(x,lbl)=>{const m=model(x.modelId);return`<div class="swl"><span class="swk">${lbl}</span><span class="swv"><b>${esc(x.tracking||'')}</b> ${esc(x.customer||'')}${x.city?', '+esc(x.city):''}</span><span class="pill p-${x.cat}">${CAT[x.cat]}</span></div>`};
   const item=x=>{const m=model(x.modelId);return m?`${esc(m.name)}<span class="sz">${esc(x.size)}</span>`:esc(x.product||'Product')};
   return`<div class="hint" style="margin-top:0">A swap is a returned pair that ZR sends to a new client instead of back to you. It never comes back to stock, and the new order doesn’t take a pair from your shelf.</div>
-  ${sug.length?`<div class="sect" style="margin:14px 0 6px">To confirm <span class="cnt">${sug.length}</span></div>
-    <div class="list" style="margin-top:0">${sug.map(({n,r,flag})=>`<div class="card swap sug"><div class="t">${item(n)}</div>
-      ${line(r,'Returned')}${line(n,'New order')}
-      <div class="hint" style="margin:8px 0 0">${flag?'This order’s note mentions a swap.':'Same model and size as a pair waiting at ZR.'}</div>
-      <div class="acts"><button class="btn sm acc" onclick="doSwap('${esc(n.tracking)}','${esc(r.tracking)}')">Confirm swap</button><button class="btn sm ghost" onclick="noSwap('${n.id}')">Not a swap</button></div></div>`).join('')}</div>`:''}
-  <div class="sect" style="margin:16px 0 6px">Pairs waiting at ZR <span class="cnt">${pool.length}</span></div>
+  ${sug.length?`<div class="sect" style="margin:14px 0 6px">Swaps from ZR to link <span class="cnt">${sug.length}</span></div>
+    <div class="hint" style="margin-top:0">ZR marks these orders as swaps. Choose which returned parcel the pair came from.</div>
+    <div class="list" style="margin-top:0">${sug.map(({n,r})=>`<div class="card swap sug"><div class="t">${item(n)}</div>
+      ${r?line(r,'Returned'):''}${line(n,'New order')}
+      <div class="acts">${r?`<button class="btn sm acc" onclick="doSwap('${esc(n.tracking)}','${esc(r.tracking)}')">Confirm</button>`:''}<button class="btn sm ${r?'ghost':'acc'}" onclick="pickReturned('${esc(n.tracking)}')">${r?'Another parcel':'Choose the returned parcel'}</button><button class="btn sm ghost" onclick="noSwap('${n.id}')">Not a swap</button></div></div>`).join('')}</div>`:''}
+  <details style="margin-top:16px"><summary class="sect" style="font-size:15px">Link a swap by hand <span class="cnt">${pool.length} returned pair${pool.length!==1?'s':''} at ZR</span></summary>
+  <div class="hint">Only if ZR sent one of these returned pairs to a new client and the app didn’t pick it up.</div>
   ${pool.length?`<div class="list" style="margin-top:0">${pool.slice(0,60).map(r=>`<div class="card swap"><div class="top"><div><div class="t">${item(r)}</div><div class="meta"><span>${esc(r.tracking)}</span><span>${esc(r.customer||'')}</span></div></div><span class="pill p-${r.cat}">${CAT[r.cat]}</span></div>
      <div class="acts"><button class="btn sm acc" onclick="pickSwap('${esc(r.tracking)}')">Sent to another client</button><button class="btn sm okb" onclick="act('${r.id}','recv')">Back in stock</button></div></div>`).join('')}</div>`
-    :`<div class="box">No returned pairs waiting at ZR.</div>`}
+    :`<div class="box">No returned pairs waiting at ZR.</div>`}</details>
   <div class="sect" style="margin:16px 0 6px">Swaps <span class="cnt">${done.length}</span></div>
   ${done.length?`<div class="list" style="margin-top:0">${done.slice(0,100).map(n=>{const r=linesOf(n.swapFrom)[0]||{tracking:n.swapFrom,cat:'swapped'};
     return`<div class="card swap"><div class="t">${item(n)}</div>${line(r,'From')}${line(n,'To')}
@@ -1080,7 +1100,15 @@ function vSwaps(){
   <div style="margin-top:14px">${syncButton()}</div>`;
 }
 function doSwap(newTr,retTr){if(linkSwap(newTr,retTr,'confirmed')){save();render();toast('Swap saved: '+retTr+' → '+newTr)}else toast('Could not link these two orders')}
-function noSwap(id){const x=S.ships.find(y=>y.id===id);if(x){x.notSwap=true;save();render()}}
+function noSwap(id){const x=S.ships.find(y=>y.id===id);if(x){linesOf(x.tracking).forEach(l=>{l.notSwap=true;l.swap=false;l.swapManual=true});save();render()}}
+function pickReturned(newTr){
+  const n=linesOf(newTr)[0],pool=swapPool().sort((a,b)=>(sameItem(b,n)?1:0)-(sameItem(a,n)?1:0)||(b.createdAt||0)-(a.createdAt||0));
+  const seen=new Set(),list=pool.filter(x=>!seen.has(x.tracking)&&seen.add(x.tracking)).slice(0,80);
+  sheet(`<h2>Where did this pair come from?<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="box">New order <b>${esc(newTr)}</b>${n.customer?' for '+esc(n.customer):''}</div>
+    <div class="list">${list.map(x=>{const mm=model(x.modelId);return`<button class="card swc" onclick="doSwap('${esc(newTr)}','${esc(x.tracking)}');closeSheet()">
+      <div class="top"><div><div class="t">${mm?esc(mm.name)+`<span class="sz">${esc(x.size)}</span>`:esc(x.product||'')}</div><div class="meta"><span>${esc(x.tracking)}</span><span>${esc(x.customer||'')}</span></div></div>${sameItem(x,n)?'<span class="pill p-ready">Same pair</span>':''}</div></button>`}).join('')||'<div class="box">No returned pairs waiting at ZR.</div>'}</div>`);
+}
 function undoSwap(tr){if(!confirm('Undo this swap? The new order will take a pair from stock again.'))return;unlinkSwap(tr);save();render();toast('Swap undone')}
 function pickSwap(retTr){
   const r=linesOf(retTr)[0];
@@ -1093,6 +1121,78 @@ function pickSwap(retTr){
     <div class="list">${list.map(x=>{const mm=model(x.modelId);return`<button class="card swc" data-k="${esc([x.tracking,x.customer,x.phone,mm&&mm.name].join(' '))}" onclick="doSwap('${esc(x.tracking)}','${esc(retTr)}');closeSheet()">
       <div class="top"><div><div class="t">${mm?esc(mm.name)+`<span class="sz">${esc(x.size)}</span>`:esc(x.product||'')}</div><div class="meta"><span>${esc(x.tracking)}</span><span>${esc(x.customer||'')}</span></div></div>${sameItem(x,r)?'<span class="pill p-ready">Same pair</span>':''}</div></button>`}).join('')||'<div class="box">No open orders to choose from.</div>'}</div>`);
 }
+
+
+/* ================= charges (ad spend in euros) ================= */
+let homeMode='overview';
+const monthKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+const monthName=k=>{const[y,m]=k.split('-');return new Date(+y,+m-1,1).toLocaleDateString('fr-DZ',{month:'long',year:'numeric'})};
+const eur=n=>(Math.round(n*100)/100).toLocaleString('fr-DZ',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})+' €';
+function rateFor(k){ // DA for 1 € in that month; falls back to the closest earlier month you entered
+  const R=S.settings.rates||{};if(R[k])return{rate:+R[k],exact:true};
+  const ks=Object.keys(R).filter(x=>R[x]).sort();const prev=ks.filter(x=>x<k).pop()||ks[0];
+  return prev?{rate:+R[prev],exact:false,from:prev}:{rate:0,exact:false};
+}
+const chargeDA=c=>(+c.eur||0)*rateFor(monthKey(c.date)).rate;
+function soldByModel(from){ // pairs delivered (not returned, not exchange parcels) per model since `from`
+  const M={};S.ships.forEach(sh=>{if((sh.createdAt||0)<from||!sh.modelId||sh.exchange||sh.cat!=='delivered'||everReturned(sh))return;M[sh.modelId]=(M[sh.modelId]||0)+(sh.qty||1)});return M;
+}
+function chargeStats(){
+  const from=periodStart(),list=S.charges.filter(c=>c.date>=from),sold=soldByModel(from),G=new Map();
+  let eurT=0,daT=0,missing=new Set();
+  list.forEach(c=>{const k=c.modelId||'_';let g=G.get(k);if(!g){g={modelId:c.modelId,eur:0,da:0,n:0};G.set(k,g)}
+    const r=rateFor(monthKey(c.date));if(!r.exact)missing.add(monthKey(c.date));
+    g.eur+=+c.eur||0;g.da+=chargeDA(c);g.n++;eurT+=+c.eur||0;daT+=chargeDA(c)});
+  const rows=[...G.values()].map(g=>{g.sold=g.modelId?(sold[g.modelId]||0):0;g.perPair=g.sold?g.da/g.sold:null;g.perPairEur=g.sold?g.eur/g.sold:null;return g}).sort((a,b)=>b.da-a.da);
+  return{list,rows,eur:eurT,da:daT,missing:[...missing].sort()};
+}
+function vCharges(){
+  const cs=chargeStats(),cur=monthKey(Date.now()),R=S.settings.rates||{};
+  const mk=[...new Set([cur,...S.charges.map(c=>monthKey(c.date)),...Object.keys(R)])].sort().reverse().slice(0,6);
+  return`<div class="earn" style="margin-top:14px"><span class="lbl">Ad spend ${{today:'today',week:'last 7 days',month:'this month',all:'all time'}[period]}</span>
+      <b>${da(cs.da)}</b><div class="earnrows"><div><span>Paid in euros</span><span>${eur(cs.eur)}</span></div>
+      <div><span>Rate this month</span><span>${R[cur]?`1 € = ${R[cur]} DA`:'<span style="color:#ff8a96">not set</span>'}</span></div></div></div>
+    ${cs.missing.length?`<div class="box" style="color:var(--warn);margin-top:10px">No euro rate for ${cs.missing.map(monthName).join(', ')}: ${Object.keys(R).length?'the closest month you entered is used.':'enter it below so the dinar amounts are right.'}</div>`:''}
+    <button class="btn acc" style="width:100%;margin-top:12px;padding:15px" onclick="openCharge()">Add an ad payment</button>
+    <div class="sect" style="margin:18px 0 6px">Cost per sponsored model</div>
+    ${cs.rows.length?`<div class="list" style="margin-top:0">${cs.rows.map(g=>{const m=model(g.modelId);return`<div class="card chg">
+      <div class="top"><div class="t">${m?esc(m.name):'General ads'}</div><b class="chgda">${da(g.da)}</b></div>
+      <div class="chgrow"><span>Paid</span><span>${eur(g.eur)} <i>(${g.n} payment${g.n>1?'s':''})</i></span></div>
+      ${g.modelId?`<div class="chgrow"><span>Pairs sold</span><span><b>${g.sold}</b></span></div>
+      <div class="chgrow"><span>Ad cost per pair sold</span><span>${g.perPair!==null?`<b>${da(g.perPair)}</b> <i>(${eur(g.perPairEur)})</i>`:'<i>no pair sold yet</i>'}</span></div>`:''}
+    </div>`}).join('')}</div>`:`<div class="box">No ad payments in this period. Tap <b>Add an ad payment</b> after each sponsored post.</div>`}
+    <div class="sect" style="margin:18px 0 6px">Euro rate per month</div>
+    <div class="hint" style="margin-top:0">How many dinars 1 euro cost you that month.</div>
+    <div class="rates">${mk.map(k=>`<div class="rate-r"><span>${monthName(k)}</span><input inputmode="decimal" value="${esc(R[k]||'')}" placeholder="e.g. 260" onchange="setRate('${k}',this.value)"><span class="u">DA</span></div>`).join('')}
+      <button class="btn sm ghost" onclick="addRateMonth()">Another month</button></div>
+    ${cs.list.length?`<div class="sect" style="margin:18px 0 6px">Payments <span class="cnt">${cs.list.length}</span></div>
+      <div class="list" style="margin-top:0">${cs.list.slice().sort((a,b)=>b.date-a.date).slice(0,100).map(c=>{const m=model(c.modelId);return`<button class="card chgl" onclick="openCharge('${c.id}')">
+        <span><b>${m?esc(m.name):'General ads'}</b><small>${new Date(c.date).toLocaleDateString('fr-DZ',{day:'numeric',month:'short',year:'numeric'})}${c.note?' · '+esc(c.note):''}</small></span>
+        <span class="amt">${eur(+c.eur)}<small>${da(chargeDA(c))}</small></span></button>`}).join('')}</div>`:''}
+    <div class="hint" style="margin-top:12px">Pairs sold = delivered orders of that model in the same period (returns and exchanges don’t count). The ad spend is subtracted from your earnings on the Overview.</div>`;
+}
+function setRate(k,v){const n=parseFloat(String(v).replace(',','.'));S.settings.rates=Object.assign({},S.settings.rates);if(n>0)S.settings.rates[k]=n;else delete S.settings.rates[k];touchSettings();save();render()}
+function addRateMonth(){const v=prompt('Month (for example 2026-10)');if(v&&/^\d{4}-\d{2}$/.test(v.trim())){S.settings.rates=Object.assign({},S.settings.rates,{[v.trim()]:S.settings.rates[v.trim()]||''});render()}}
+function openCharge(id){
+  const c=id?S.charges.find(x=>x.id===id):{id:'',modelId:'',eur:'',date:Date.now(),note:''};if(!c)return;
+  const d=new Date(c.date),iso=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  sheet(`<h2>${id?'Edit ad payment':'Add an ad payment'}<button class="x" onclick="closeSheet()">×</button></h2>
+    <label>Sponsored model</label><select id="cgM"><option value="">General ads (no specific model)</option>${S.models.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${m.id}" ${m.id===c.modelId?'selected':''}>${esc(m.name)}</option>`).join('')}</select>
+    <div class="grid2"><div><label>Amount paid (€)</label><input id="cgE" inputmode="decimal" value="${esc(c.eur)}" placeholder="e.g. 15"></div><div><label>Date</label><input id="cgD" type="date" value="${iso}"></div></div>
+    <div id="cgPrev" class="hint"></div>
+    <label>Note (optional)</label><input id="cgN" value="${esc(c.note||'')}" placeholder="e.g. Instagram, 5 days">
+    <div class="row" style="margin-top:14px"><button class="btn acc" style="flex:1" onclick="saveCharge('${c.id}')">Save</button>${id?`<button class="btn badb" onclick="delCharge('${c.id}')">Delete</button>`:''}</div>`);
+  const prev=()=>{const e=parseFloat(($('#cgE').value||'').replace(',','.'))||0,t=Date.parse($('#cgD').value)||Date.now(),r=rateFor(monthKey(t));
+    $('#cgPrev').innerHTML=r.rate?`= <b>${da(e*r.rate)}</b> at 1 € = ${r.rate} DA${r.exact?'':` (rate of ${monthName(r.from)}, set ${monthName(monthKey(t))} in Charges)`}`:'Set the euro rate for this month in Charges to see the amount in dinars.'};
+  $('#cgE').oninput=prev;$('#cgD').onchange=prev;prev();
+}
+function saveCharge(id){
+  const e=parseFloat(($('#cgE').value||'').replace(',','.'));if(!(e>0))return toast('Enter the amount in euros');
+  const t=Date.parse($('#cgD').value+'T12:00:00')||Date.now(),rec={modelId:$('#cgM').value,eur:e,date:t,note:$('#cgN').value.trim()};
+  if(id){Object.assign(S.charges.find(x=>x.id===id),rec)}else S.charges.push(Object.assign({id:uid()},rec));
+  save();closeSheet();toast('Ad payment saved');
+}
+function delCharge(id){if(!confirm('Delete this ad payment?'))return;S.charges=S.charges.filter(x=>x.id!==id);save();closeSheet()}
 
 /* ================= dashboard ================= */
 let period='month';
@@ -1120,7 +1220,8 @@ function stats(){
   });
   const rf=S.settings.returnFee??200,sf=S.settings.swapFee??100,xf=S.settings.exchangeFee??200;
   st.returnCost=st.returns*rf;st.swapCost=st.swaps*sf;st.exCost=st.exchanges*xf;st.rf=rf;st.sf=sf;st.xf=xf;
-  st.earnings=st.sales-st.returnCost-st.exCost-st.swapCost;
+  const cs=chargeStats();st.ads=cs.da;st.adsEur=cs.eur;
+  st.earnings=st.sales-st.returnCost-st.exCost-st.swapCost-st.ads;
   const done=st.delivered+st.returns;st.rate=done?Math.round(st.delivered/done*100):null;
   let pairs=0,sizes=0,empty=0;S.models.forEach(m=>Object.values(m.sizes).forEach(v=>{pairs+=Math.max(0,v);sizes++;if(v<=0)empty++}));
   st.pairs=pairs;st.models=S.models.length;st.empty=empty;
@@ -1139,8 +1240,9 @@ const da=n=>Math.round(n).toLocaleString('fr-DZ')+' DA';
 function vHome(){
   const st=stats(),zrOk=S.settings.apiKey&&S.settings.tenant;
   return`${!zrOk?`<div class="box" style="margin-bottom:12px">${cloud.user?`Waiting for your ZR key from your other device. Open the app on the PC where you entered it, or see <a href="#" onclick="go('settings');return false">Settings → Online backup</a>.`:`Connect ZR Express in <a href="#" onclick="go('settings');return false">Settings</a>, or sign in to your Urban Drip account there to get your data from your other device.`}</div>`:''}
+  <div class="seg"><button class="${homeMode==='overview'?'on':''}" onclick="homeMode='overview';render()">Overview</button><button class="${homeMode==='charges'?'on':''}" onclick="homeMode='charges';render()">Charges</button></div>
   <div class="tabs" style="margin-top:0">${PERIODS.map(([k,l])=>`<button class="${period===k?'on':''}" onclick="period='${k}';render()">${l}</button>`).join('')}</div>
-  ${(S.alerts||[]).some(a=>!a.read)?alertsCard():''}
+  ${homeMode==='charges'?vCharges():`  ${(S.alerts||[]).some(a=>!a.read)?alertsCard():''}
   <div class="earn">
     <span class="lbl">Total earnings</span>
     <b class="${st.earnings<0?'neg':''}">${da(st.earnings)}</b>
@@ -1149,6 +1251,7 @@ function vHome(){
       <div><span>Returns <i>${st.returns} × ${st.rf} DA</i></span><span class="m">${st.returnCost?'−'+da(st.returnCost):'0 DA'}</span></div>
       <div><span>Exchanges <i>${st.exchanges} × ${st.xf} DA</i></span><span class="m">${st.exCost?'−'+da(st.exCost):'0 DA'}</span></div>
       <div><span>Swaps <i>${st.swaps} × ${st.sf} DA</i></span><span class="m">${st.swapCost?'−'+da(st.swapCost):'0 DA'}</span></div>
+      <div><span>Ads <i>${eur(st.adsEur)}</i></span><span class="m">${st.ads?'−'+da(st.ads):'0 DA'}</span></div>
     </div>
   </div>
   <div class="kpis">
@@ -1170,8 +1273,8 @@ function vHome(){
     <div class="rbar" role="img" aria-label="${st.rate}% delivered, ${100-st.rate}% returned"><i style="width:${st.rate}%"></i></div>
     <div class="rleg"><span><em class="d"></em>${st.delivered} delivered</span><span><em class="r"></em>${st.returns} returned</span></div></div>`:''}
   ${(S.alerts||[]).length&&!(S.alerts||[]).some(a=>!a.read)?alertsCard():''}
-  <div class="hint" style="margin-top:12px">Counted from your ZR Express orders created ${{today:'today',week:'in the last 7 days',month:'this month',all:'since you started'}[period]}. Earnings = amount of delivered orders, minus ${st.rf} DA per return, ${st.xf} DA per exchange and ${st.sf} DA per swap (change the fees in Settings). Exchange parcels are not counted as new orders.</div>
-  <div style="margin-top:12px">${syncButton()}</div>`;
+  <div class="hint" style="margin-top:12px">Counted from your ZR Express orders created ${{today:'today',week:'in the last 7 days',month:'this month',all:'since you started'}[period]}. Earnings = amount of delivered orders, minus ${st.rf} DA per return, ${st.xf} DA per exchange, ${st.sf} DA per swap (fees in Settings) and your ad spend (Charges). Exchange parcels are not counted as new orders.</div>
+  <div style="margin-top:12px">${syncButton()}</div>`}`;
 }
 
 /* ================= views ================= */
@@ -1191,7 +1294,7 @@ function render(){
   const nS=swapSuggestions().length,rb=$('#retBadge');rb.hidden=!(nRet+nS);rb.textContent=nRet+nS;
   const ls=S.settings.lastSync;
   $('#syncInfo').innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge();
-  $('h1').textContent={home:'Dashboard',stock:'Stock',orders:'Orders',returns:retMode==='swaps'?'Swaps':retMode==='exchanges'?'Exchanges':'Returns',settings:'Settings'}[tab];
+  $('h1').textContent={home:homeMode==='charges'?'Charges':'Dashboard',stock:'Stock',orders:'Orders',returns:retMode==='swaps'?'Swaps':retMode==='exchanges'?'Exchanges':'Returns',settings:'Settings'}[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   $('#fab').style.display=tab==='settings'||tab==='home'||(tab==='returns'&&retMode!=='returns')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
   $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='returns'?vReturns():vSettings();
@@ -1341,7 +1444,7 @@ function exportData(){
   a.href=URL.createObjectURL(b);a.download='urban-drip-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();
 }
 async function importData(f){
-  if(!f)return;try{const d=JSON.parse(await f.text());if(!d.models||!d.ships)throw 0;
+  if(!f)return;try{const d=JSON.parse(await f.text());if(!d.models||!d.ships)throw 0;d.charges=d.charges||[];
     if(!confirm('Replace all data on this phone with this backup?'))return;const keep={cloud:S.cloud,sync:S.sync};S=Object.assign(d,keep);touchSettings();save();render();toast('Backup restored')}catch(_){toast('Not a valid backup file')}
 }
 
@@ -1439,8 +1542,15 @@ function openShip(id){
   <label class="tog"><input type="checkbox" id="lkEx" ${s.exchange?'checked':''}> This order is an exchange (size change, old pair comes back)</label>
   <label class="tog"><input type="checkbox" id="lkSw" ${s.swap?'checked':''}> This order is a swap (a returned pair sent to a new client)</label>
   <div class="row" style="margin-top:14px"><button class="btn acc" style="flex:1" onclick="saveShip('${s.id}')">Save</button><button class="btn badb" onclick="delShip('${s.id}')">Delete</button></div>
+  ${s.source==='zr'?`<button class="btn sm ghost" style="margin-top:12px" onclick="showRaw('${esc(s.zrId||s.tracking)}')">Show what ZR sends for this order</button><pre id="rawOut" class="box" style="display:none;max-height:50vh;overflow:auto;font-size:11px"></pre>`:''}
   ${(s.history||[]).length?`<label>History</label><div class="box" style="margin-top:0">${s.history.slice().reverse().map(h=>`${new Date(h.at).toLocaleString()} — ${CAT[h.cat]||h.cat}${h.note?' ('+esc(h.note)+')':''}`).join('<br>')}</div>`:''}`);
   fillSizes(s.size);
+}
+async function showRaw(id){
+  const o=$('#rawOut');o.style.display='block';o.textContent='Loading…';
+  try{const p=await zr('parcels/'+encodeURIComponent(id));let h='';try{h=await zr('parcels/'+encodeURIComponent(id)+'/state-history')}catch(_){}
+    o.textContent=JSON.stringify(p,null,1)+(h?'\n\n--- status history ---\n'+JSON.stringify(h,null,1):'');}
+  catch(e){o.textContent=e.message}
 }
 function fillSizes(sel){
   const m=model($('#lkM').value),el=$('#lkS');
@@ -1589,9 +1699,19 @@ setInterval(()=>autoSync(),60*1000);
 
 (async()=>{
   const d=await load();if(d){S=d;S.settings=Object.assign({apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},d.settings||{})}
+  S.charges=S.charges||[];S.settings.rates=S.settings.rates||{};
   S.sync=S.sync||{h:{},pending:{}};S.sync.h=S.sync.h||{};S.sync.pending=S.sync.pending||{};
   S.ships.forEach(sh=>{if(sh.source==='zr'&&sh.key&&!String(sh.id).startsWith('zr-'))sh.id=zrId(sh.key);if(sh.source==='zr'&&sh.zrState&&sh.cat!=='received'&&!sh.manual){const c=mapZR(sh.zrState);if(c!==sh.cat)setCat(sh,c,prettyState(sh.zrState))}});
   if((S.settings.prodV||0)<3){repairProducts(true);S.settings.prodV=3;save()}
+  if((S.settings.swapV||0)<2){
+    let undone=0;
+    S.ships.filter(x=>x.swapFrom&&(x.history||[]).some(h=>/Swap: pair from .*\(found on ZR\)/.test(h.note||''))&&!x.swapManual).forEach(x=>{unlinkSwap(x.tracking);linesOf(x.tracking).forEach(l=>{l.notSwap=false;l.swapManual=false});undone++});
+    S.ships.forEach(x=>{
+      if(x.cat==='swapped'&&!x.swappedTo){const c=mapZR(x.zrState);setCat(x,c==='swapped'?'returned':c,'Not a swap')}
+      if(!x.swapManual&&x.swap&&!x.swapFrom)x.swap=false; // re-read from ZR with the stricter rule on next sync
+    });
+    S.settings.swapV=2;save();if(undone)console.log('swaps undone',undone);
+  }
   render();autoSync();
   const builtIn=window.URBAN_DRIP_FIREBASE;
   if(builtIn&&builtIn.apiKey&&builtIn.projectId&&!(S.cloud&&S.cloud.config&&S.cloud.config.projectId===builtIn.projectId)){S.cloud=Object.assign({},S.cloud,{config:builtIn});save()}
