@@ -1,1 +1,1 @@
-{"functions":{"api/zr.js":{"maxDuration":30}},"headers":[{"source":"/sw.js","headers":[{"key":"Cache-Control","value":"no-cache"}]}]}
+{"functions":{"api/zr.js":{"maxDuration":30},"api/zr-webhook.js":{"maxDuration":30}},"headers":[{"source":"/sw.js","headers":[{"key":"Cache-Control","value":"no-cache"}]}]}

@@ -1,1 +1,1 @@
-{"name":"shoe-stock","private":true,"type":"module"}
+{"name":"urban-drip","private":true,"type":"module","dependencies":{"web-push":"3.6.7"}}

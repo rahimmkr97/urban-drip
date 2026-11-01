@@ -54,3 +54,21 @@ First screen of the app. For Today / 7 days / This month / All time (by order da
 - Total earnings = amount of delivered orders − 200 DA per return − 100 DA per swap (fees editable in Settings).
 - Pairs in stock, orders, returns, swaps, delivery success rate, and best-selling models (pairs delivered; returned pairs don't count).
 - Swaps are detected from ZR's exchange flag or a note mentioning "échange"/"swap"; you can also tick "This order is a swap" in an order's Details.
+
+## Swaps
+Returns tab → **Swaps**. A swap is a returned pair that ZR sends to a new client instead of back to you.
+- Found automatically when ZR links the new order to the returned parcel, or when a note mentions it.
+- **To confirm**: a new order for the same model and size as a returned pair still at ZR. Tap Confirm swap or Not a swap.
+- **Pairs waiting at ZR**: returned pairs not back yet. Tap "Sent to another client" to choose the order that got it.
+- Stock: a swapped pair never comes back to stock, and the new order doesn't take a pair from your shelf. Undo puts everything back.
+
+## Cancellation alerts
+- While the app is open it checks ZR every minute. When an order is cancelled, it reads the reason from the order's ZR history, shows a phone notification ("Order cancelled by Amine — Reason: …") and lists it at the top of the Dashboard. Turn on in Settings → Cancellation alerts.
+- **With the app closed** (one-time setup, Settings → Cancellation alerts → Also when the app is closed):
+  1. Create push keys in the app.
+  2. Vercel → your project → Settings → Environment Variables: add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ZR_API_KEY`, `ZR_TENANT` (copy buttons in the app), then Redeploy.
+  3. Check setup, then Create this phone's link.
+  4. ZR Express dashboard → Webhooks → Add endpoint: paste the link, select parcel status events. Optional: add the endpoint's signing secret (whsec_…) to Vercel as `ZR_WEBHOOK_SECRET`.
+  5. Send a test notification.
+- iPhone: push works only when the app was added to the home screen (iOS 16.4+) and opened from that icon.
+- Never upload your keys to GitHub: they only go into Vercel's Environment Variables.
