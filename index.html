@@ -178,6 +178,21 @@ details summary{cursor:pointer}
 body.worker nav button[data-tab=home],body.worker nav button[data-tab=orders],body.worker nav button[data-tab=returns],body.worker .strip div:not(:first-child),body.worker .themeb+*{display:none!important}
 body.worker .strip{grid-template-columns:1fr}
 .brandtabs{margin-top:10px}
+.searchw .arrb{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:var(--fill);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.searchw .arrb svg{position:static;transform:none;width:19px;height:19px;color:var(--ink)}
+.searchw .search{padding-right:54px}
+.bhdr{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:8px 4px -2px}
+.bhdr b{font-size:19px;font-weight:850;letter-spacing:-.02em;font-variation-settings:"wdth" 118}
+.bhdr span{font-size:12.5px;color:var(--mute)}
+.sortable{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.srt{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:var(--r2);padding:10px 12px 10px 6px;box-shadow:var(--sh);border:1px solid var(--line);user-select:none;-webkit-user-select:none}
+.srt.dragging{box-shadow:0 18px 40px -12px rgba(0,0,0,.45);border-color:var(--acc);opacity:.96}
+.srt-ph{border:2px dashed var(--acc);border-radius:var(--r2);background:var(--accs)}
+.grip{width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:var(--mute);touch-action:none;cursor:grab;flex:none}
+.grip svg{width:20px;height:20px}
+.srn{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srm{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.snap{display:flex;align-items:center;gap:10px}.snap>div{flex:1;min-width:0}.snap small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}.snp{font-weight:800;white-space:nowrap}
 .seg{display:flex;background:var(--card);border-radius:999px;padding:4px;box-shadow:var(--sh);margin-bottom:14px}
 .seg button{flex:1;border:0;background:none;border-radius:999px;padding:10px;font-weight:700;font-size:14px;color:var(--mute);display:flex;justify-content:center;gap:6px;align-items:center}
 .seg button.on{background:var(--ink);color:var(--bg)}
@@ -346,7 +361,8 @@ function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{
 },150)}
 
 /* ================= state ================= */
-let S={models:[],ships:[],charges:[],settings:{apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},sync:{h:{},pending:{}},cloud:null};
+let S={models:[],ships:[],charges:[],settings:{apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},sync:newSync(),cloud:null};
+function newSync(){return{v:2,base:{},pending:{},full:{},since:{}}}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const zrId=k=>'zr-'+String(k).replace(/[^\w.-]/g,'_');
 const $=s=>document.querySelector(s);
@@ -586,7 +602,7 @@ function upsertParcel(raw,legacy,res){
   p.prods.forEach((pr,i)=>{
     const key=p.tracking+'#'+i;
     let sh=S.ships.find(x=>x.key===key);
-    if(!sh&&S.sync.h['ships|'+zrId(key)]==='DEL')return; // you deleted this one, keep it deleted
+    if(!sh&&(S.sync.base['ships|'+zrId(key)]==='DEL'||S.sync.deleted&&S.sync.deleted['ships|'+zrId(key)]))return; // you deleted this one, keep it deleted
     if(!sh){
       let g=guessMatch(pr.name+' '+pr.sku);
       if(pr.size&&g.modelId){const m=model(g.modelId);if(m&&!norm(pr.name).includes(norm(m.name)))g={modelId:'',size:''};else g.size=pr.size}
@@ -678,7 +694,6 @@ const FB=window.FB_BASE||'https://www.gstatic.com/firebasejs/10.12.2/';
 let fb=null,unsub=[],pushing=false,firstSnap={};
 const cloud={state:'off',user:null,last:0,err:''};
 function hashStr(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h.toString(36)+t.length}
-function recHash(r){const{_ts,...x}=r;return hashStr(JSON.stringify(x))}
 const ALL_COLS=['models','ships','charges'];
 const isWorker=()=>!!(S.cloud&&S.cloud.role==='worker'&&cloud.user!==null);
 const dataUid=()=>isWorker()&&S.cloud.owner?S.cloud.owner:(cloud.user&&cloud.user.uid);
@@ -686,12 +701,45 @@ const syncCols=()=>isWorker()?['models']:ALL_COLS;
 const SYNCED_SETTINGS=['notifyDelivered','rates','apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','autoImport'];
 const isEmpty=v=>v===undefined||v===null||v==='';
 function touchSettings(){S.settings._ts=Date.now();S.sync.settingsDirty=true;setTimeout(syncSettingsNow,0)}
+/* sync engine v2: every device keeps the version it last agreed on with the cloud ("base").
+   It only uploads the fields it changed since then; pair counts go up as +/- changes, so edits
+   made on two devices add up instead of overwriting each other. No device clocks involved. */
+const clone=o=>o===undefined?undefined:JSON.parse(JSON.stringify(o));
+const isMap=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+function stable(v){if(Array.isArray(v))return'['+v.map(stable).join(',')+']';if(isMap(v))return'{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v)}
+const strip=r=>{if(!isMap(r))return r;const o={};for(const k in r)if(k!=='_ts'&&k!=='_srv')o[k]=r[k];return o};
+const sameV=(a,b)=>stable(a)===stable(b);
+const sameRec=(a,b)=>stable(strip(a))===stable(strip(b));
+const DELF={__del:1};
+function diffRec(base,cur){
+  const out={},a0=strip(base)||{},b0=strip(cur)||{};
+  new Set([...Object.keys(a0),...Object.keys(b0)]).forEach(f=>{
+    const a=a0[f],b=b0[f];if(sameV(a,b))return;
+    if(isMap(a)&&isMap(b)){const sub={};new Set([...Object.keys(a),...Object.keys(b)]).forEach(x=>{if(!sameV(a[x],b[x]))sub[x]=b[x]===undefined?DELF:b[x]});out[f]={__sub:sub}}
+    else out[f]=b===undefined?DELF:b;
+  });
+  return out;
+}
+function mergeRec(remote,patch,base){ // remote + this device's changes
+  const r=clone(strip(remote));
+  for(const f in patch){const v=patch[f];
+    if(v&&v.__del){delete r[f];continue}
+    if(v&&v.__sub){if(!isMap(r[f]))r[f]={};for(const x in v.__sub){const sv=v.__sub[x];
+      if(sv&&sv.__del)delete r[f][x];
+      else if(f==='sizes'&&typeof sv==='number'){const b0=base&&isMap(base.sizes)&&typeof base.sizes[x]==='number'?base.sizes[x]:0,r0=typeof r[f][x]==='number'?r[f][x]:0;r[f][x]=r0+(sv-b0)}
+      else r[f][x]=clone(sv)}}
+    else r[f]=clone(v);
+  }
+  return r;
+}
 function markDirty(){
-  const now=Date.now(),H=S.sync.h,P=S.sync.pending;
+  const P=S.sync.pending,B=S.sync.base,full=S.sync.full||{};
   for(const col of syncCols()){
     const ids=new Set();
-    for(const r of S[col]){ids.add(r.id);const k=col+'|'+r.id,h=recHash(r);if(H[k]!==h){H[k]=h;r._ts=now;P[k]=now}}
-    for(const k in H)if(k.startsWith(col+'|')&&H[k]!=='DEL'&&!ids.has(k.slice(col.length+1))){H[k]='DEL';P[k]=now}
+    for(const r of S[col]){ids.add(r.id);const k=col+'|'+r.id,b=B[k];
+      if(b===undefined){if(full[col])P[k]=1;continue}   // new here (after the first full download)
+      if(b==='DEL'||!sameRec(b,r))P[k]=1;}
+    for(const k in B)if(k.startsWith(col+'|')&&B[k]!=='DEL'&&!ids.has(k.slice(col.length+1)))P[k]=1;
   }
 }
 function parseFbConfig(t){const o={};String(t||'').replace(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g,(_,k,v)=>{o[k]=v});return o.apiKey&&o.projectId&&o.appId?o:null}
@@ -708,9 +756,9 @@ async function fbInit(){
 function stopSync(){unsub.forEach(f=>{try{f()}catch(_){}});unsub=[]}
 function startSync(){
   stopSync();const{F,db}=fb,uid=dataUid();cloud.state='syncing';
-  if(S.sync.uid!==uid){S.sync.uid=uid;S.sync.since={}}       // another account: download everything again
-  const since=S.sync.since=S.sync.since||{};
-  firstSnap={models:!since.models,ships:!since.ships,charges:!since.charges};
+  if(S.sync.v!==2||S.sync.uid!==uid){const keepDel=S.sync.deleted;S.sync=Object.assign(newSync(),{uid,deleted:keepDel});takeSnapshot('Before syncing with the cloud')} // download everything again
+  const since=S.sync.since;
+  firstSnap={models:!S.sync.full.models,ships:!S.sync.full.ships,charges:!S.sync.full.charges};
   markDirty();
   const onErr=e=>{cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused access. Check the security rules (see README).':e.message;render()};
   for(const col of syncCols()){
@@ -735,25 +783,44 @@ function startSync(){
   },onErr));
   pushChanges();
 }
-function applyRemote(col,snap){
-  let changed=false;const H=S.sync.h,P=S.sync.pending;
-  if(firstSnap[col]){ // anything on this phone that the online copy doesn't have yet gets uploaded
-    firstSnap[col]=false;const there=new Set(snap.docChanges().map(ch=>ch.doc.id));
-    S[col].forEach(r=>{if(!there.has(r.id)&&!P[col+'|'+r.id])P[col+'|'+r.id]=r._ts||Date.now()});
-    setTimeout(pushChanges,50);
+const inflight=new Set(),deferred={};
+function applyDoc(col,id,r){ // merge one cloud document into this device; returns true if local data changed
+  const B=S.sync.base,P=S.sync.pending,arr=S[col],k=col+'|'+id;
+  if(inflight.has(k)){deferred[k]=r;return false}             // our own upload for this record is on its way: apply after it lands
+  const i=arr.findIndex(x=>x.id===id),loc=i>=0?arr[i]:null,b=B[k];
+  if(r.deleted){B[k]='DEL';delete P[k];if(loc){arr.splice(i,1);return true}return false}
+  const rem=strip(r);
+  if(!loc){
+    if(b!==undefined&&b!=='DEL'&&P[k]){B[k]=clone(rem);return false} // deleted here, deletion not uploaded yet
+    arr.push(clone(rem));B[k]=clone(rem);return true;
   }
-  snap.docChanges().forEach(ch=>{
+  const patch=(b===undefined||b==='DEL')?{}:diffRec(b,loc);        // this device's changes not yet in the cloud
+  const merged=mergeRec(rem,patch,b),ch=!sameRec(merged,loc);
+  if(ch)arr[i]=merged;
+  B[k]=clone(rem);
+  if(Object.keys(patch).length&&!sameRec(merged,rem))P[k]=1;else delete P[k];
+  return ch;
+}
+function applyRemote(col,snap){
+  let changed=false;const P=S.sync.pending,arr=S[col];
+  const changes=snap.docChanges();
+  const pre=col==='models'&&changes.length?stockOf():null,before=pre?totalPairs(pre):0;
+  changes.forEach(ch=>{
     if(ch.type==='removed')return;
-    const r=ch.doc.data(),id=ch.doc.id,k=col+'|'+id,arr=S[col];
+    const r=ch.doc.data(),id=ch.doc.id;
     const srv=r._srv&&r._srv.toMillis?r._srv.toMillis():(typeof r._srv==='number'?r._srv:0);delete r._srv;
     if(srv>(S.sync.since[col]||0))S.sync.since[col]=srv;
-    const i=arr.findIndex(x=>x.id===id),loc=i>=0?arr[i]:null;
-    if(P[k]&&P[k]>=(r._ts||0))return;               // our newer change is still on its way up
-    if(r.deleted){if(loc&&(loc._ts||0)<=r._ts){arr.splice(i,1);changed=true}H[k]='DEL';return}
-    if(!loc||(loc._ts||0)<(r._ts||0)){if(i>=0)arr[i]=r;else arr.push(r);H[k]=recHash(r);changed=true}
+    if(applyDoc(col,id,r))changed=true;
   });
-  if(!S.sync.since[col])S.sync.since[col]=Date.now()-3600e3; // first full download done
+  if(firstSnap[col]){ // first full download: records only on this device get uploaded
+    firstSnap[col]=false;
+    arr.forEach(x=>{const k=col+'|'+x.id;if(S.sync.base[k]===undefined)P[k]=1});
+    S.sync.full[col]=true;setTimeout(pushChanges,50);
+  }
+  if(!S.sync.since[col])S.sync.since[col]=Date.now()-3600e3;
+  if(pre&&changed){const after=totalPairs(arr);if(after<before){cloud.lastDrop={at:Date.now(),from:before,to:after};takeSnapshot(`Before another device lowered the stock (${before} → ${after} pairs)`,false,pre)}}
   cloud.state=Object.keys(P).length?'syncing':'ok';cloud.last=Date.now();
+  if(Object.keys(P).length)setTimeout(pushChanges,100);
   if(changed){save();render()}else{updateBadge();save()}
 }
 async function pushSettings(){
@@ -780,24 +847,41 @@ async function pushChanges(){
   try{
     // settings first: your ZR key reaches the other devices right away, even before thousands of orders are uploaded
     if(S.sync.settingsDirty&&!isWorker())syncSettingsNow();
-    const total=keys.length;let done=0;
+    const B=S.sync.base,abs=S.sync.abs||{};
     for(let i=0;i<keys.length;i+=200){
-      const part=keys.slice(i,i+200),sent={},docs=[];
-      for(const k of part){const[col,id]=k.split('|');sent[k]=P[k];const r=S[col].find(x=>x.id===id);docs.push([k,col,id,r?cleanDoc(r):{id,deleted:true,_ts:P[k]}])}
-      try{
-        const b=F.writeBatch(db);docs.forEach(([k,col,id,d])=>b.set(F.doc(db,'users',uid,col,id),Object.assign(d,{_srv:F.serverTimestamp()})));
-        await b.commit();part.forEach(k=>{if(P[k]===sent[k])delete P[k]});
-      }catch(e){
+      const part=keys.slice(i,i+200),ops=[];
+      for(const k of part){
+        const[col,id]=k.split('|'),r=S[col].find(x=>x.id===id),b=B[k],ref=F.doc(db,'users',uid,col,id);
+        if(!r){if(b===undefined||b==='DEL'){delete P[k];continue}ops.push({k,ref,data:{id,deleted:true,_ts:Date.now()},merge:false,base:b,next:'DEL'});continue}
+        const cur=clone(strip(r));
+        if(b===undefined||b==='DEL'){ops.push({k,ref,data:cur,merge:false,base:b,next:cur});continue}
+        const d=diffRec(b,r);if(!Object.keys(d).length){delete P[k];continue}
+        const data={};
+        for(const f in d){const v=d[f];
+          if(v&&v.__del)data[f]=F.deleteField();
+          else if(v&&v.__sub){data[f]={};for(const x in v.__sub){const sv=v.__sub[x];
+            data[f][x]=sv&&sv.__del?F.deleteField():(col==='models'&&f==='sizes'&&typeof sv==='number'&&!abs[k])?F.increment(sv-(isMap(b.sizes)&&typeof b.sizes[x]==='number'?b.sizes[x]:0)):clone(sv)}}
+          else data[f]=clone(v)}
+        data._ts=Date.now();ops.push({k,ref,data,merge:true,base:b,next:cur});
+      }
+      const write=(w,o)=>w.set(o.ref,Object.assign(o.data,{_srv:F.serverTimestamp()}),o.merge?{merge:true}:undefined);
+      const done=o=>{B[o.k]=o.next;delete P[o.k];if(abs[o.k])delete abs[o.k];if(o.next==='DEL'){S.sync.deleted=S.sync.deleted||{};S.sync.deleted[o.k]=1}};
+      const land=()=>{let ch=false;ops.forEach(o=>{inflight.delete(o.k);const r=deferred[o.k];if(r){delete deferred[o.k];const[col,id]=o.k.split('|');if(applyDoc(col,id,r))ch=true}});if(ch)render()};
+      if(!ops.length)continue;
+      ops.forEach(o=>inflight.add(o.k));
+      try{const w=F.writeBatch(db);ops.forEach(o=>write(w,o));await w.commit();ops.forEach(done);land()}
+      catch(e){
         if(e.code==='permission-denied'||e.code==='unauthenticated'||e.code==='unavailable'||e.code==='resource-exhausted')throw e;
         // one bad record must not block the rest: save them one by one and skip the ones Firebase refuses
-        for(const[k,col,id,d]of docs){try{await F.setDoc(F.doc(db,'users',uid,col,id),Object.assign(d,{_srv:F.serverTimestamp()}));if(P[k]===sent[k])delete P[k]}catch(e2){bad++;firstErr=firstErr||(id+': '+e2.message);delete P[k]}}
+        for(const o of ops){try{const w=F.writeBatch(db);write(w,o);await w.commit();done(o)}catch(e2){bad++;firstErr=firstErr||(o.k+': '+e2.message);delete P[o.k]}}
+        land();
       }
-      done+=part.length;if(total>200){cloud.progress=`Uploading ${Math.min(done,total)}/${total}`;updateBadge()}
+      if(keys.length>200){cloud.progress=`Uploading ${Math.min(i+200,keys.length)}/${keys.length}`;updateBadge()}
     }
     if(S.sync.settingsDirty)syncSettingsNow();
     cloud.progress='';cloud.state='ok';cloud.last=Date.now();if($('#diag'))setTimeout(checkCloud,300);cloud.err=bad?`${bad} record(s) could not be saved online (${firstErr})`:'';
     try{const d=await idb();d.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')}catch(_){}
-  }catch(e){cloud.progress='';cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused the save. Check the security rules (see README).':e.code==='resource-exhausted'?'Firebase free daily limit reached. Sync continues tomorrow.':(e.code?e.code+': ':'')+e.message;S.sync.settingsDirty=true}
+  }catch(e){inflight.forEach(k=>{inflight.delete(k);const r=deferred[k];if(r){delete deferred[k];const[col,id]=k.split('|');applyDoc(col,id,r)}});cloud.progress='';cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused the save. Check the security rules (see README).':e.code==='resource-exhausted'?'Firebase free daily limit reached. Sync continues tomorrow.':(e.code?e.code+': ':'')+e.message;S.sync.settingsDirty=true}
   finally{pushing=false;updateBadge()}
   if(Object.keys(P).length&&cloud.state!=='error')setTimeout(pushChanges,800);
   if(cloud.state==='error')setTimeout(()=>{if(cloud.state==='error'&&cloud.user)pushChanges()},60000);
@@ -849,8 +933,8 @@ async function cloudSignIn(create){
   try{await(create?f.A.createUserWithEmailAndPassword:f.A.signInWithEmailAndPassword)(f.auth,email,pw);toast(create?'Account created. Backing up…':'Signed in. Syncing…')}
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
-async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync={h:{},pending:{}};S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
-const APP_VERSION='17.0';
+async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync=newSync();S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
+const APP_VERSION='18.0';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -875,7 +959,7 @@ async function pullSettings(){
   if(!cloudCheck||!cloudCheck.r)await checkCloud();const r=cloudCheck&&cloudCheck.r;if(!r)return;
   SYNCED_SETTINGS.forEach(k=>{if(!isEmpty(r[k]))S.settings[k]=r[k]});save();render();toast('ZR settings loaded');autoSync(true);
 }
-function cloudResync(){S.sync.h={};S.sync.since={};S.sync.settingsDirty=true;markDirty();startSync();toast('Syncing')}
+function cloudResync(){S.sync.since={};S.sync.full={};S.sync.settingsDirty=true;markDirty();startSync();toast('Syncing')}
 function cloudForget(){if(!confirm('Disconnect this Firebase project from the app?'))return;stopSync();fb=null;S.cloud=null;cloud.state='off';cloud.user=null;save();render()}
 window.addEventListener('online',()=>{if(S.cloud&&S.cloud.config&&!fb)fbInit();else pushChanges()});
 
@@ -1076,11 +1160,11 @@ async function resolveRole(u){
     const w=d.exists()?d.data():null;
     if(w&&w.owner&&w.owner!==u.uid){
       if(S.cloud.role!=='worker'||S.cloud.owner!==w.owner){ // becoming a worker on this device: keep only the shared stock
-        S.ships=[];S.charges=[];S.alerts=[];S.models=[];S.sync={h:{},pending:{}};S.settings=Object.assign({},S.settings,{apiKey:'',tenant:'',autoSync:false,lastSync:0});
+        S.ships=[];S.charges=[];S.alerts=[];S.models=[];S.sync=newSync();S.settings=Object.assign({},S.settings,{apiKey:'',tenant:'',autoSync:false,lastSync:0});
       }
       S.cloud.role='worker';S.cloud.owner=w.owner;S.cloud.storeName=w.storeName||'';
     }else{
-      if(S.cloud.role==='worker'){S.models=[];S.sync={h:{},pending:{}}}
+      if(S.cloud.role==='worker'){S.models=[];S.sync=newSync()}
       S.cloud.role='admin';S.cloud.owner='';
     }
   }catch(e){ /* offline: keep the last known role */ }
@@ -1090,7 +1174,7 @@ async function loadTeam(){
   const{F,db}=fb,el=$('#teamList');if(!el)return;
   try{const q=await F.getDocs(F.collection(db,'users',cloud.user.uid,'members'));const list=[];q.forEach(d=>list.push(Object.assign({email:d.id},d.data())));
     el.innerHTML=list.length?list.map(w=>`<div class="envr"><span style="flex:1;font-weight:600">${esc(w.email)}</span><span class="pill p-ready" style="font-size:11px">Worker</span><button class="btn sm ghost" onclick="removeWorker('${esc(w.email)}')">Remove</button></div>`).join(''):'<div class="hint" style="margin:0">No workers yet.</div>';
-  }catch(e){el.innerHTML=`<div style="color:var(--bad);font-size:13.5px">${e.code==='permission-denied'?'Firebase refused: update your Firestore rules with the ones below, then try again.':esc(e.message)}</div>`}
+  }catch(e){el.innerHTML=`<div style="color:var(--bad);font-size:13.5px">${e.code==='permission-denied'?'Firebase refused. Check that your Firestore rules were published.':esc(e.message)}</div>`}
 }
 async function addWorker(){
   const email=$('#wEmail').value.trim().toLowerCase();
@@ -1101,7 +1185,7 @@ async function addWorker(){
     await F.setDoc(F.doc(db,'users',uid,'members',email),{role:'worker',addedAt:Date.now()});
     await F.setDoc(F.doc(db,'workers',email),{owner:uid,role:'worker',storeName:'Urban Drip',addedAt:Date.now()});
     $('#wEmail').value='';toast('Worker added. They sign in with this email and only see Stock.');loadTeam();
-  }catch(e){toast(e.code==='permission-denied'?'Firebase refused: update your Firestore rules first (below)':e.message)}
+  }catch(e){toast(e.code==='permission-denied'?'Firebase refused. Check that your Firestore rules were published.':e.message)}
 }
 async function removeWorker(email){
   if(!confirm(`Remove ${email}? They will lose access to your stock immediately.`))return;
@@ -1142,16 +1226,13 @@ function teamCard(){
     <label>Add a worker (their email)</label>
     <div class="row"><input id="wEmail" type="email" placeholder="worker@gmail.com" autocomplete="off" style="flex:1"><button class="btn acc" onclick="addWorker()">Add</button></div>
     <div class="hint">Then on the worker’s phone: open the app → Settings → <b>Create account</b> with that same email (or Sign in if they already have one).</div>
-    <details style="margin-top:8px"><summary class="hint" style="font-weight:650;color:var(--ink)">One-time: update your Firestore rules</summary>
-      <div class="hint">Firebase console → Firestore Database → Rules: replace everything with this, then Publish. It’s what stops a worker from seeing anything but Stock.</div>
-      <pre class="box" style="font-size:11px;overflow:auto;max-height:240px">${esc(RULES)}</pre>
-      <button class="btn sm ghost" onclick="copyTxt(RULES,this)">Copy rules</button></details>
   </div>`;
 }
 function workerSettings(){
   return`<div class="card"><div class="sect">Worker account</div>
     <div class="hint" style="margin-bottom:0">Signed in as <b>${esc(cloud.user&&cloud.user.email||'')}</b>, worker of <b>${esc(S.cloud.storeName||'Urban Drip')}</b>. You can see and update the stock.</div>
     <div class="box" id="cloudState">${cloudStateText()}</div>
+    <button class="btn ghost" style="width:100%;margin-top:10px" onclick="openSnaps()">Stock restore points</button>
     <button class="btn ghost" style="width:100%;margin-top:10px" onclick="cloudSignOut()">Sign out</button></div>
   <div class="card" style="margin-top:12px"><div class="sect">Appearance</div><div class="hint">Saved on this device only.</div>
     <div class="themepick">${['auto','light','dark'].map(t=>`<button class="${getTheme()===t?'on':''}" onclick="setTheme('${t}');render()">${THEME_ICON[t]}${{auto:'Auto',light:'Light',dark:'Dark'}[t]}</button>`).join('')}</div></div>`;
@@ -1166,13 +1247,23 @@ const BRANDS=[['Nike',/\b(nike|air ?force|af ?1|air ?max|airmax|jordan|dunk|tn\b
   ['Vans',/\b(vans|old ?skool|knu ?skool|sk8)/i],['Reebok',/\b(reebok|club ?c)/i],['Salomon',/\b(salomon|xt-?6)/i],['Lacoste',/\blacoste/i],
   ['Timberland',/\btimberland/i],['Balenciaga',/\b(balenciaga|triple ?s)/i],['Louis Vuitton',/\b(louis ?vuitton|lv trainer)/i],['Alexander McQueen',/\bmc ?queen/i],['Dior',/\bdior\b/i]];
 function guessBrand(name){for(const[b,re]of BRANDS)if(re.test(name||''))return b;return''}
-const brandList=()=>[...new Set(S.models.map(m=>m.brand).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+const ORD=m=>m.order??1e9;
+const sortedModels=()=>S.models.slice().sort((a,b)=>ORD(a)-ORD(b)||(a.brand||'~').localeCompare(b.brand||'~')||a.name.localeCompare(b.name));
+function brandOrder(){const seen=[];sortedModels().forEach(m=>{const b=m.brand||'';if(!seen.includes(b))seen.push(b)});return seen.filter(Boolean).concat(seen.includes('')?['']:[])}
+const brandList=()=>brandOrder().filter(Boolean);
+const pairsOf=ms=>ms.reduce((a,m)=>a+Object.values(m.sizes).reduce((x,v)=>x+Math.max(0,v),0),0);
+function renumber(brands,within){ // brands: order of brands; within: {brand:[ids]} for a reordered brand
+  let i=0;const all=sortedModels();
+  brands.forEach(b=>{const ids=within&&within[b];const ms=ids?ids.map(id=>model(id)).filter(Boolean):all.filter(m=>(m.brand||'')===b);ms.forEach(m=>{if(m.order!==i)m.order=i;i++})});
+  all.filter(m=>!brands.includes(m.brand||'')).forEach(m=>{m.order=i++});
+  save();
+}
 let brandF='all';try{brandF=localStorage.getItem('ud-brand')||'all'}catch(_){}
 function setBrandF(b){brandF=b;try{localStorage.setItem('ud-brand',b)}catch(_){}render()}
 function brandChips(){
   const L=brandList();if(!L.length)return'';
   const cnt=b=>S.models.filter(m=>b==='all'?true:b==='none'?!m.brand:m.brand===b);
-  const pairs=ms=>ms.reduce((a,m)=>a+Object.values(m.sizes).reduce((x,v)=>x+Math.max(0,v),0),0);
+  const pairs=pairsOf;
   const items=[['all','All'],...L.map(b=>[b,b])];if(S.models.some(m=>!m.brand))items.push(['none','No brand']);
   if(!items.some(([k])=>k===brandF))brandF='all';
   return`<div class="tabs brandtabs">${items.map(([k,l])=>{const ms=cnt(k);return`<button class="${brandF===k?'on':''}" onclick="setBrandF(${esc(JSON.stringify(k))})">${esc(l)}<i>${pairs(ms)}</i></button>`}).join('')}</div>`;
@@ -1180,6 +1271,84 @@ function brandChips(){
 function autoBrands(){ // fills brands for models that don't have one yet (once per model)
   let n=0;S.models.forEach(m=>{if(!m.brand&&!m.brandSet&&!m.brandTried){m.brandTried=true;const b=guessBrand(m.name+' '+(m.keywords||''));if(b){m.brand=b;n++}}});
   return n;
+}
+
+
+/* ================= arrange: drag brands and models ================= */
+const ARR_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4L4 7M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"/></svg>';
+const GRIP='<span class="grip" aria-label="Drag"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>';
+let arrMode='brands';
+function openArrange(){
+  const B=brandOrder(),all=sortedModels();
+  const brandRows=B.map(b=>{const ms=all.filter(m=>(m.brand||'')===b);return`<div class="srt" data-key="${esc(b)}">${GRIP}<span class="srn">${esc(b||'No brand')}</span><span class="srm">${ms.length} model${ms.length>1?'s':''} · ${pairsOf(ms)} pairs</span></div>`}).join('');
+  const modelGroups=B.map(b=>{const ms=all.filter(m=>(m.brand||'')===b);return`<div class="bhdr" style="margin-top:14px"><b>${esc(b||'No brand')}</b></div>
+    <div class="sortable" data-kind="model" data-brand="${esc(b)}">${ms.map(m=>`<div class="srt" data-key="${m.id}">${GRIP}<span class="srn">${esc(m.name)}</span><span class="srm">${pairsOf([m])} pairs</span></div>`).join('')}</div>`}).join('');
+  sheet(`<h2>Arrange stock<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="seg"><button class="${arrMode==='brands'?'on':''}" onclick="arrMode='brands';openArrange()">Brands</button><button class="${arrMode==='models'?'on':''}" onclick="arrMode='models';openArrange()">Models</button></div>
+    <div class="hint" style="margin-top:0">Hold the ⋮⋮ handle and drag up or down. ${arrMode==='brands'?'The first brand is shown first in Stock.':'Models move inside their brand. To change a model’s brand, edit the model.'}</div>
+    ${arrMode==='brands'?`<div class="sortable" data-kind="brand">${brandRows||'<div class="box">No brands yet.</div>'}</div>`:modelGroups}
+    <button class="btn acc" style="width:100%;margin-top:16px" onclick="closeSheet()">Done</button>`);
+  initSortable($('#sheet'),(kind,brand,keys)=>{
+    if(kind==='brand')renumber(keys);
+    else renumber(brandOrder(),{[brand]:keys});
+  });
+}
+function initSortable(root,onDrop){
+  const scroller=$('#sheet');
+  root.querySelectorAll('.sortable').forEach(list=>{
+    list.addEventListener('pointerdown',e=>{
+      const grip=e.target.closest('.grip');if(!grip)return;
+      const item=grip.closest('.srt');if(!item||item.parentNode!==list)return;e.preventDefault();
+      const r=item.getBoundingClientRect(),offY=e.clientY-r.top;
+      const ph=document.createElement('div');ph.className='srt-ph';ph.style.height=r.height+'px';item.after(ph);
+      item.classList.add('dragging');Object.assign(item.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',zIndex:60});
+      let y=e.clientY,timer=setInterval(()=>{const sr=scroller.getBoundingClientRect();if(y<sr.top+70)scroller.scrollTop-=10;else if(y>sr.bottom-70)scroller.scrollTop+=10},16);
+      const move=ev=>{
+        y=ev.clientY;item.style.top=(y-offY)+'px';
+        let before=null;for(const sb of list.querySelectorAll('.srt:not(.dragging)')){const b=sb.getBoundingClientRect();if(y<b.top+b.height/2){before=sb;break}}
+        if(before){if(ph.nextSibling!==before)list.insertBefore(ph,before)}else if(list.lastElementChild!==ph)list.appendChild(ph);
+      };
+      const up=()=>{
+        clearInterval(timer);document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',up);
+        item.classList.remove('dragging');item.removeAttribute('style');ph.replaceWith(item);if(navigator.vibrate)navigator.vibrate(15);
+        onDrop(list.dataset.kind,list.dataset.brand,[...list.querySelectorAll(':scope>.srt')].map(x=>x.dataset.key));
+      };
+      document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up);
+    });
+  });
+}
+
+
+/* ================= restore points (stock history on this device) ================= */
+let snapsCache=null;
+async function loadSnaps(){if(snapsCache)return snapsCache;try{const db=await idb();snapsCache=await new Promise(r=>{const q=db.transaction(STORE).objectStore(STORE).get('snaps');q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])})}catch(_){snapsCache=[]}return snapsCache}
+function stockOf(){return S.models.map(m=>({id:m.id,name:m.name,brand:m.brand||'',order:m.order,sizes:clone(m.sizes||{})}))}
+const totalPairs=ms=>ms.reduce((a,m)=>a+Object.values(m.sizes||{}).reduce((x,v)=>x+Math.max(0,+v||0),0),0);
+let lastSnapAt=0;
+async function takeSnapshot(reason,throttle,pre){
+  if(!(pre||S.models).length)return;if(throttle&&Date.now()-lastSnapAt<5*60e3)return;
+  const cur=pre||stockOf();if(throttle)lastSnapAt=Date.now();
+  const L=await loadSnaps(),sig=stable(cur.map(m=>[m.id,m.sizes]));
+  if(L[0]&&L[0].sig===sig)return;
+  L.unshift({at:Date.now(),reason,pairs:totalPairs(cur),models:cur,sig});L.splice(40);lastSnapAt=Date.now();
+  try{const db=await idb();db.transaction(STORE,'readwrite').objectStore(STORE).put(L,'snaps')}catch(_){}
+}
+setInterval(()=>takeSnapshot('Automatic copy (every hour)'),60*60e3);
+async function openSnaps(){
+  const L=await loadSnaps();
+  sheet(`<h2>Stock restore points<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="hint">Copies of your stock saved on this device: when the app opens, every hour, and before another device changes your counts. Restoring puts those pair counts back on every device.</div>
+    <div class="list">${L.length?L.map((x,i)=>`<div class="card snap"><div><b>${new Date(x.at).toLocaleString('fr-DZ',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</b><small>${esc(x.reason)}</small></div><span class="snp">${x.pairs} pairs</span><button class="btn sm acc" onclick="restoreSnap(${i})">Restore</button></div>`).join(''):'<div class="box">No restore points yet on this device.</div>'}</div>`);
+}
+async function restoreSnap(i){
+  const L=await loadSnaps(),x=L[i];if(!x)return;
+  if(!confirm(`Put back the stock from ${new Date(x.at).toLocaleString('fr-DZ')} (${x.pairs} pairs)? Current counts are saved as a restore point first.`))return;
+  await takeSnapshot('Before restoring an older copy');
+  S.sync.abs=S.sync.abs||{};
+  x.models.forEach(sm=>{let m=model(sm.id);
+    if(!m){m={id:sm.id,name:sm.name,brand:sm.brand,order:sm.order,ref:'',color:'',price:'',keywords:'',photo:'',sizes:{}};S.models.push(m)}
+    m.sizes=clone(sm.sizes);S.sync.abs['models|'+m.id]=1;});
+  save();closeSheet();render();toast(`Stock restored: ${x.pairs} pairs`);
 }
 
 /* ================= swaps ================= */
@@ -1477,22 +1646,24 @@ function ago(t){const s=(Date.now()-t)/1000;if(s<60)return'just now';if(s<3600)r
 
 function vStock(){
   const n=!isWorker()&&S.ships.some(x=>x.source==='zr'&&x.product&&!x.modelId&&x.cat!=='received')?productGroups().filter(g=>g.todo.length).length:0;
-  return (n?`<button class="banner" onclick="importProducts()"><b>${n} product${n>1?'s':''} from your ZR orders ${n>1?'aren’t':'isn’t'} in stock yet</b><span>Review and add them at 0 pairs</span></button>`:'')+`<div class="searchw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="search" id="q" placeholder="Search models" autocomplete="off"></div>
+  return (n?`<button class="banner" onclick="importProducts()"><b>${n} product${n>1?'s':''} from your ZR orders ${n>1?'aren’t':'isn’t'} in stock yet</b><span>Review and add them at 0 pairs</span></button>`:'')+`<div class="searchw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="search" id="q" placeholder="Search models" autocomplete="off"><button class="arrb" onclick="openArrange()" aria-label="Arrange brands and models" title="Arrange">${ARR_ICON}</button></div>
   ${brandChips()}
   <div class="list" id="mlist">${modelCards()}</div>`;
 }
 const SHOE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.5V9l3.5-.5L8 11l4.5 1.5 6 1.5c2 .5 3.5 1.5 3.5 3v1H3a1 1 0 01-1-1z"/><path d="M2 18.5h20"/><path d="M9.5 11.5l1-1.5M12 12.3l1-1.6"/></svg>';
 function modelCards(){
   const t=norm(q);
-  const ms=S.models.filter(m=>(brandF==='all'||(brandF==='none'?!m.brand:m.brand===brandF))&&(!t||norm(m.name+m.ref+m.color+m.keywords+(m.brand||'')).includes(t)))
-    .sort((a,b)=>brandF==='all'?(a.brand||'~').localeCompare(b.brand||'~')||a.name.localeCompare(b.name):a.name.localeCompare(b.name));
+  const ms=sortedModels().filter(m=>(brandF==='all'||(brandF==='none'?!m.brand:m.brand===brandF))&&(!t||norm(m.name+m.ref+m.color+m.keywords+(m.brand||'')).includes(t)));
   if(!S.models.length)return`<div class="empty">${SHOE}<b>Your stock room is empty</b>${S.ships.length?'<button class="btn acc" style="margin-top:14px" onclick="importProducts()">Review products from my ZR orders</button>':'Tap + to add a model, or connect ZR Express in Settings to bring in your products automatically.'}</div>`;
   if(!ms.length)return`<div class="empty">No model matches “${esc(q)}”.</div>`;
+  const grouped=brandF==='all'&&brandList().length;let lastB=null;
   return ms.map(m=>{
+    let head='';const b=m.brand||'';
+    if(grouped&&b!==lastB){lastB=b;const bm=ms.filter(x=>(x.brand||'')===b);head=`<div class="bhdr"><b>${esc(b||'No brand')}</b><span>${pairsOf(bm)} pairs · ${bm.length} model${bm.length>1?'s':''}</span></div>`}
     const tot=Object.values(m.sizes).reduce((a,v)=>a+Math.max(0,v),0);
     const out=S.ships.filter(s=>s.modelId===m.id&&ACTIVE(s.cat)).reduce((a,s)=>a+(s.qty||1),0);
-    const sub=[m.brand&&brandF==='all'?m.brand:'',m.ref,m.color,m.price&&!isWorker()?Number(m.price).toLocaleString('fr-DZ')+' DA':''].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join('');
-    return`<div class="card model" onclick="openModel('${m.id}')">
+    const sub=[m.brand&&brandF==='all'&&!grouped?m.brand:'',m.ref,m.color,m.price&&!isWorker()?Number(m.price).toLocaleString('fr-DZ')+' DA':''].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join('');
+    return head+`<div class="card model" onclick="openModel('${m.id}')">
       <div class="mhead">${m.photo?`<img class="ph" src="${m.photo}" alt="">`:`<div class="ph">${SHOE}</div>`}
       <div style="flex:1;min-width:0"><div class="mname">${esc(m.name)}</div>
         <div class="msub">${sub}${out?`<span class="out">${out} in orders</span>`:''}${m.fromZR&&!m.photo&&!Object.values(m.sizes).some(v=>v>0)?'<span>From ZR orders, set your stock</span>':''}</div></div>
@@ -1592,6 +1763,7 @@ function vSettings(){
   </div>
   <div class="card" style="margin-top:12px"><div class="sect">Appearance</div><div class="hint">Saved on this device only.</div>
     <div class="themepick">${['auto','light','dark'].map(t=>`<button class="${getTheme()===t?'on':''}" onclick="setTheme('${t}');render()">${THEME_ICON[t]}${{auto:'Auto',light:'Light',dark:'Dark'}[t]}</button>`).join('')}</div></div>
+  <div class="card" style="margin-top:12px"><div class="sect">Stock restore points</div><div class="hint">If pair counts ever go wrong, put back an earlier copy of your stock.</div><button class="btn ghost" style="width:100%" onclick="openSnaps()">See restore points</button></div>
   ${teamCard()}
   ${notifCard()}
   ${cloudCard()}
@@ -1674,7 +1846,7 @@ function setPhoto(f){
   img.src=URL.createObjectURL(f);
 }
 function saveModel(){
-  grab();if(!edit.brand&&!edit.brandSet){edit.brand=guessBrand(edit.name);edit.brandTried=true}if(!edit.name)return toast('Give the model a name');
+  grab();if(edit.isNew&&edit.order==null){const same=S.models.filter(m=>(m.brand||'')===(edit.brand||''));if(same.length)edit.order=Math.max(...same.map(ORD).filter(x=>x<1e9),-1)+0.5}if(!edit.brand&&!edit.brandSet){edit.brand=guessBrand(edit.name);edit.brandTried=true}if(!edit.name)return toast('Give the model a name');
   const isNew=edit.isNew;delete edit.isNew;
   const i=S.models.findIndex(m=>m.id===edit.id);if(i>=0)S.models[i]=edit;else S.models.unshift(edit);
   // link any waiting ZR parcels that now match this model
@@ -1878,7 +2050,8 @@ setInterval(()=>autoSync(),60*1000);
 (async()=>{
   const d=await load();if(d){S=d;S.settings=Object.assign({apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},d.settings||{})}
   S.charges=S.charges||[];S.settings.rates=S.settings.rates||{};
-  S.sync=S.sync||{h:{},pending:{}};S.sync.h=S.sync.h||{};S.sync.pending=S.sync.pending||{};
+  if(!S.sync||S.sync.v!==2){const old=S.sync||{};S.sync=Object.assign(newSync(),{v:0,uid:old.uid})} // upgraded: the first connection downloads everything once
+  takeSnapshot('When the app opened');
   S.ships.forEach(sh=>{if(sh.source==='zr'&&sh.key&&!String(sh.id).startsWith('zr-'))sh.id=zrId(sh.key);if(sh.source==='zr'&&sh.zrState&&sh.cat!=='received'&&!sh.manual){const c=mapZR(sh.zrState);if(c!==sh.cat)setCat(sh,c,prettyState(sh.zrState))}});
   if((S.settings.prodV||0)<3){repairProducts(true);S.settings.prodV=3;save()}
   if(autoBrands())save();

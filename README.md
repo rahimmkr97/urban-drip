@@ -93,8 +93,14 @@ Per model: total paid (€ and DA), pairs sold (delivered, same period) and ad c
 ## Admin & workers
 - You (the account that owns the data) are the **admin**: you see everything.
 - Settings → **Team**: add a worker by email. On the worker's phone: Settings → Create account (or Sign in) with that email. A worker only sees **Stock** (view and update pair counts; no prices, no deleting models, no orders, money, charges or settings).
-- **One-time:** replace your Firestore rules with the ones shown in Settings → Team → "update your Firestore rules", then Publish. These rules are what actually block a worker from your other data.
 - Remove a worker in Settings → Team: access stops immediately.
 
 ## Brands
 Each model has a brand (set when you edit the model). Brands are filled in automatically from the model name (Air Force/Jordan/Dunk → Nike, Samba/Gazelle → Adidas, 550/9060 → New Balance…). Stock has brand filter buttons with the number of pairs per brand.
+
+## Arrange stock
+Stock is grouped by brand. Tap the ⇅ button next to search: drag brands (which brand comes first) or models inside a brand into any order. The order syncs to all devices.
+
+## Safe sync (v18)
+- Devices send only the fields they changed; pair counts are sent as +/- changes, so the PC, phones and workers can all edit stock at the same time without overwriting each other. Device clocks no longer matter.
+- **Stock restore points** (Settings): a copy of the stock is kept on each device when the app opens, every hour, and every time another device lowers the stock. "Restore" puts those counts back on every device.
