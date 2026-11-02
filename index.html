@@ -174,6 +174,10 @@ details summary{cursor:pointer}
 .chgl{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;text-align:left;font-family:inherit;color:var(--ink);cursor:pointer;align-items:center}
 .chgl small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
 .chgl .amt{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hidden{display:none!important}
+body.worker nav button[data-tab=home],body.worker nav button[data-tab=orders],body.worker nav button[data-tab=returns],body.worker .strip div:not(:first-child),body.worker .themeb+*{display:none!important}
+body.worker .strip{grid-template-columns:1fr}
+.brandtabs{margin-top:10px}
 .seg{display:flex;background:var(--card);border-radius:999px;padding:4px;box-shadow:var(--sh);margin-bottom:14px}
 .seg button{flex:1;border:0;background:none;border-radius:999px;padding:10px;font-weight:700;font-size:14px;color:var(--mute);display:flex;justify-content:center;gap:6px;align-items:center}
 .seg button.on{background:var(--ink);color:var(--bg)}
@@ -515,7 +519,7 @@ function ensureProduct(name,price,explicit,forceName,forceSize){
   const pp=forceName?{name:forceName,size:forceSize||'One size'}:parseProduct(name,explicit);
   let m=S.models.find(x=>norm(x.name)===norm(pp.name)),size=pp.size,created=false;
   if(!m&&!forceName){const g=guessMatch(name);if(g.modelId){m=model(g.modelId);if(g.size&&!explicit)size=g.size}}
-  if(!m){m={id:uid(),name:pp.name,ref:'',color:'',price:price?String(price):'',keywords:'',photo:'',sizes:{},fromZR:true};S.models.push(m);created=true}
+  if(!m){m={id:uid(),name:pp.name,brand:guessBrand(pp.name),brandTried:true,ref:'',color:'',price:price?String(price):'',keywords:'',photo:'',sizes:{},fromZR:true};S.models.push(m);created=true}
   if(!(size in m.sizes))m.sizes[size]=0;
   if(!m.price&&price)m.price=String(price);
   return{modelId:m.id,size,created};
@@ -675,13 +679,16 @@ let fb=null,unsub=[],pushing=false,firstSnap={};
 const cloud={state:'off',user:null,last:0,err:''};
 function hashStr(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h.toString(36)+t.length}
 function recHash(r){const{_ts,...x}=r;return hashStr(JSON.stringify(x))}
-const SYNC_COLS=['models','ships','charges'];
+const ALL_COLS=['models','ships','charges'];
+const isWorker=()=>!!(S.cloud&&S.cloud.role==='worker'&&cloud.user!==null);
+const dataUid=()=>isWorker()&&S.cloud.owner?S.cloud.owner:(cloud.user&&cloud.user.uid);
+const syncCols=()=>isWorker()?['models']:ALL_COLS;
 const SYNCED_SETTINGS=['notifyDelivered','rates','apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','autoImport'];
 const isEmpty=v=>v===undefined||v===null||v==='';
 function touchSettings(){S.settings._ts=Date.now();S.sync.settingsDirty=true;setTimeout(syncSettingsNow,0)}
 function markDirty(){
   const now=Date.now(),H=S.sync.h,P=S.sync.pending;
-  for(const col of SYNC_COLS){
+  for(const col of syncCols()){
     const ids=new Set();
     for(const r of S[col]){ids.add(r.id);const k=col+'|'+r.id,h=recHash(r);if(H[k]!==h){H[k]=h;r._ts=now;P[k]=now}}
     for(const k in H)if(k.startsWith(col+'|')&&H[k]!=='DEL'&&!ids.has(k.slice(col.length+1))){H[k]='DEL';P[k]=now}
@@ -694,24 +701,24 @@ async function fbInit(){
     const[app,auth,fs]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-auth.js'),import(FB+'firebase-firestore.js')]);
     const a=app.initializeApp(cfg);
     fb={A:auth,auth:auth.getAuth(a),F:fs,db:fs.getFirestore(a)};
-    auth.onAuthStateChanged(fb.auth,u=>{cloud.user=u;cloud.err='';if(u)startSync();else{stopSync();cloud.state='signedout'}render()});
+    auth.onAuthStateChanged(fb.auth,async u=>{cloud.user=u;cloud.err='';if(u){await resolveRole(u);startSync()}else{stopSync();cloud.state='signedout'}render()});
     return fb;
   }catch(e){cloud.state='error';cloud.err='Could not load Firebase ('+e.message+'). Check your internet.';render();return null}
 }
 function stopSync(){unsub.forEach(f=>{try{f()}catch(_){}});unsub=[]}
 function startSync(){
-  stopSync();const{F,db}=fb,uid=cloud.user.uid;cloud.state='syncing';
+  stopSync();const{F,db}=fb,uid=dataUid();cloud.state='syncing';
   if(S.sync.uid!==uid){S.sync.uid=uid;S.sync.since={}}       // another account: download everything again
   const since=S.sync.since=S.sync.since||{};
   firstSnap={models:!since.models,ships:!since.ships,charges:!since.charges};
   markDirty();
   const onErr=e=>{cloud.state='error';cloud.err=e.code==='permission-denied'?'Firestore refused access. Check the security rules (see README).':e.message;render()};
-  for(const col of SYNC_COLS){
+  for(const col of syncCols()){
     const ref=F.collection(db,'users',uid,col);
     const q=since[col]?F.query(ref,F.where('_srv','>',F.Timestamp.fromMillis(since[col]-(window.SYNC_MARGIN??120000)))):ref;
     unsub.push(F.onSnapshot(q,snap=>applyRemote(col,snap),onErr));
   }
-  unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
+  if(!isWorker())unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
     const r=d.exists()?d.data():null;
     if(!r){S.sync.settingsDirty=true;S.settings._ts=S.settings._ts||Date.now();syncSettingsNow();return}
     // merge field by field: a filled value is never replaced by an empty one
@@ -750,7 +757,7 @@ function applyRemote(col,snap){
   if(changed){save();render()}else{updateBadge();save()}
 }
 async function pushSettings(){
-  const{F,db}=fb,uid=cloud.user.uid,st=S.settings,doc={_ts:st._ts||Date.now()};
+  const{F,db}=fb,uid=dataUid(),st=S.settings,doc={_ts:st._ts||Date.now()};
   SYNCED_SETTINGS.forEach(k=>{if(!isEmpty(st[k]))doc[k]=JSON.parse(JSON.stringify(st[k]))}); // empty values are never uploaded
   S.sync.settingsDirty=false;
   await F.setDoc(F.doc(db,'users',uid,'meta','settings'),doc,{merge:true});
@@ -758,7 +765,7 @@ async function pushSettings(){
 }
 let setPushing=false,setAgain=false;
 async function syncSettingsNow(){
-  if(!fb||!cloud.user)return;if(setPushing){setAgain=true;return}
+  if(!fb||!cloud.user||isWorker())return;if(setPushing){setAgain=true;return}
   setPushing=true;
   try{do{setAgain=false;await pushSettings()}while(setAgain);if($('#diag'))checkCloud()}catch(e){S.sync.settingsDirty=true;cloud.err='Settings: '+(e.code?e.code+': ':'')+e.message;updateBadge()}
   finally{setPushing=false}
@@ -766,13 +773,13 @@ async function syncSettingsNow(){
 const cleanDoc=r=>{const o=JSON.parse(JSON.stringify(r));delete o._srv;return o};
 async function pushChanges(){
   if(!fb||!cloud.user||pushing)return;
-  const P=S.sync.pending,keys=Object.keys(P);
+  const P=S.sync.pending;if(isWorker())Object.keys(P).forEach(k=>{if(!k.startsWith('models|'))delete P[k]});const keys=Object.keys(P);
   if(!keys.length&&!S.sync.settingsDirty){cloud.state='ok';updateBadge();return}
   pushing=true;cloud.state='syncing';updateBadge();
-  const{F,db}=fb,uid=cloud.user.uid;let bad=0,firstErr='';
+  const{F,db}=fb,uid=dataUid();let bad=0,firstErr='';
   try{
     // settings first: your ZR key reaches the other devices right away, even before thousands of orders are uploaded
-    if(S.sync.settingsDirty)syncSettingsNow();
+    if(S.sync.settingsDirty&&!isWorker())syncSettingsNow();
     const total=keys.length;let done=0;
     for(let i=0;i<keys.length;i+=200){
       const part=keys.slice(i,i+200),sent={},docs=[];
@@ -842,8 +849,8 @@ async function cloudSignIn(create){
   try{await(create?f.A.createUserWithEmailAndPassword:f.A.signInWithEmailAndPassword)(f.auth,email,pw);toast(create?'Account created. Backing up…':'Signed in. Syncing…')}
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
-async function cloudSignOut(){if(!confirm('Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();await fb.A.signOut(fb.auth)}
-const APP_VERSION='16.1';
+async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync={h:{},pending:{}};S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
+const APP_VERSION='17.0';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -856,7 +863,7 @@ function diagText(){
     ${(!s.apiKey||!s.tenant)&&c&&c.key?`<button class="btn sm acc" style="margin-top:8px" onclick="pullSettings()">Get the ZR key from online</button>`:''}`;
 }
 async function checkCloud(){
-  if(!fb||!cloud.user)return;const{F,db}=fb,uid=cloud.user.uid;const el=$('#diag');if(el)el.innerHTML='<span class="spin"></span> Checking';
+  if(!fb||!cloud.user||isWorker())return;const{F,db}=fb,uid=dataUid();const el=$('#diag');if(el)el.innerHTML='<span class="spin"></span> Checking';
   try{
     const d=await F.getDoc(F.doc(db,'users',uid,'meta','settings'));const r=d.exists()?d.data():{};
     let ships='?';try{const a=await F.getCountFromServer(F.collection(db,'users',uid,'ships'));ships=a.data().count}catch(_){}
@@ -1058,6 +1065,121 @@ function vExchanges(){
     <div class="sect" style="margin:16px 0 6px">Done <span class="cnt">${done.length}</span></div>
     ${done.length?`<div class="list" style="margin-top:0">${done.slice(0,80).map(card).join('')}</div>`:`<div class="box">Exchanges where the old pair is back in stock show up here.</div>`}
     <div style="margin-top:14px">${syncButton()}</div>`;
+}
+
+
+/* ================= team: admin & workers ================= */
+async function resolveRole(u){
+  const{F,db}=fb,email=String(u.email||'').toLowerCase();S.cloud=S.cloud||{};
+  try{
+    const d=await F.getDoc(F.doc(db,'workers',email));
+    const w=d.exists()?d.data():null;
+    if(w&&w.owner&&w.owner!==u.uid){
+      if(S.cloud.role!=='worker'||S.cloud.owner!==w.owner){ // becoming a worker on this device: keep only the shared stock
+        S.ships=[];S.charges=[];S.alerts=[];S.models=[];S.sync={h:{},pending:{}};S.settings=Object.assign({},S.settings,{apiKey:'',tenant:'',autoSync:false,lastSync:0});
+      }
+      S.cloud.role='worker';S.cloud.owner=w.owner;S.cloud.storeName=w.storeName||'';
+    }else{
+      if(S.cloud.role==='worker'){S.models=[];S.sync={h:{},pending:{}}}
+      S.cloud.role='admin';S.cloud.owner='';
+    }
+  }catch(e){ /* offline: keep the last known role */ }
+  save();if(isWorker()&&tab!=='stock'&&tab!=='settings')tab='stock';
+}
+async function loadTeam(){
+  const{F,db}=fb,el=$('#teamList');if(!el)return;
+  try{const q=await F.getDocs(F.collection(db,'users',cloud.user.uid,'members'));const list=[];q.forEach(d=>list.push(Object.assign({email:d.id},d.data())));
+    el.innerHTML=list.length?list.map(w=>`<div class="envr"><span style="flex:1;font-weight:600">${esc(w.email)}</span><span class="pill p-ready" style="font-size:11px">Worker</span><button class="btn sm ghost" onclick="removeWorker('${esc(w.email)}')">Remove</button></div>`).join(''):'<div class="hint" style="margin:0">No workers yet.</div>';
+  }catch(e){el.innerHTML=`<div style="color:var(--bad);font-size:13.5px">${e.code==='permission-denied'?'Firebase refused: update your Firestore rules with the ones below, then try again.':esc(e.message)}</div>`}
+}
+async function addWorker(){
+  const email=$('#wEmail').value.trim().toLowerCase();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return toast('Enter the worker’s email address');
+  if(email===String(cloud.user.email||'').toLowerCase())return toast('That’s your own (admin) email');
+  const{F,db}=fb,uid=cloud.user.uid;
+  try{
+    await F.setDoc(F.doc(db,'users',uid,'members',email),{role:'worker',addedAt:Date.now()});
+    await F.setDoc(F.doc(db,'workers',email),{owner:uid,role:'worker',storeName:'Urban Drip',addedAt:Date.now()});
+    $('#wEmail').value='';toast('Worker added. They sign in with this email and only see Stock.');loadTeam();
+  }catch(e){toast(e.code==='permission-denied'?'Firebase refused: update your Firestore rules first (below)':e.message)}
+}
+async function removeWorker(email){
+  if(!confirm(`Remove ${email}? They will lose access to your stock immediately.`))return;
+  const{F,db}=fb,uid=cloud.user.uid;
+  try{await F.deleteDoc(F.doc(db,'users',uid,'members',email));await F.deleteDoc(F.doc(db,'workers',email));toast('Worker removed');loadTeam()}catch(e){toast(e.message)}
+}
+const RULES=`rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function isWorkerOf(owner) {
+      return signedIn() && request.auth.token.email != null &&
+        exists(/databases/$(database)/documents/users/$(owner)/members/$(myEmail()));
+    }
+    // admin: everything in their own space
+    match /users/{owner}/{document=**} {
+      allow read, write: if signedIn() && request.auth.uid == owner;
+    }
+    // worker: only the stock (models) of the store they were added to
+    match /users/{owner}/models/{id} {
+      allow read, write: if isWorkerOf(owner);
+    }
+    // the worker's phone finds its store here
+    match /workers/{email} {
+      allow read: if signedIn() && myEmail() == email;
+      allow create, update: if signedIn() && request.resource.data.owner == request.auth.uid;
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+  }
+}`;
+function teamCard(){
+  if(!cloud.user)return`<div class="card" style="margin-top:12px"><div class="sect">Team</div><div class="hint" style="margin-bottom:0">Sign in to your Urban Drip account (Online backup &amp; sync, below) to add workers.</div></div>`;
+  setTimeout(loadTeam,30);
+  return`<div class="card" style="margin-top:12px"><div class="sect">Team</div>
+    <div class="hint">You are the <b>admin</b>: you see everything. A <b>worker</b> only sees Stock and can update pair counts. No orders, money, charges or settings.</div>
+    <div id="teamList" class="envs"><span class="spin"></span></div>
+    <label>Add a worker (their email)</label>
+    <div class="row"><input id="wEmail" type="email" placeholder="worker@gmail.com" autocomplete="off" style="flex:1"><button class="btn acc" onclick="addWorker()">Add</button></div>
+    <div class="hint">Then on the worker’s phone: open the app → Settings → <b>Create account</b> with that same email (or Sign in if they already have one).</div>
+    <details style="margin-top:8px"><summary class="hint" style="font-weight:650;color:var(--ink)">One-time: update your Firestore rules</summary>
+      <div class="hint">Firebase console → Firestore Database → Rules: replace everything with this, then Publish. It’s what stops a worker from seeing anything but Stock.</div>
+      <pre class="box" style="font-size:11px;overflow:auto;max-height:240px">${esc(RULES)}</pre>
+      <button class="btn sm ghost" onclick="copyTxt(RULES,this)">Copy rules</button></details>
+  </div>`;
+}
+function workerSettings(){
+  return`<div class="card"><div class="sect">Worker account</div>
+    <div class="hint" style="margin-bottom:0">Signed in as <b>${esc(cloud.user&&cloud.user.email||'')}</b>, worker of <b>${esc(S.cloud.storeName||'Urban Drip')}</b>. You can see and update the stock.</div>
+    <div class="box" id="cloudState">${cloudStateText()}</div>
+    <button class="btn ghost" style="width:100%;margin-top:10px" onclick="cloudSignOut()">Sign out</button></div>
+  <div class="card" style="margin-top:12px"><div class="sect">Appearance</div><div class="hint">Saved on this device only.</div>
+    <div class="themepick">${['auto','light','dark'].map(t=>`<button class="${getTheme()===t?'on':''}" onclick="setTheme('${t}');render()">${THEME_ICON[t]}${{auto:'Auto',light:'Light',dark:'Dark'}[t]}</button>`).join('')}</div></div>`;
+}
+
+
+/* ================= brands ================= */
+const BRANDS=[['Nike',/\b(nike|air ?force|af ?1|air ?max|airmax|jordan|dunk|tn\b|cortez|blazer|vapormax|shox|p-?6000|zoom|pegasus|huarache)/i],
+  ['Adidas',/\b(adidas|samba|gazelle|superstar|stan ?smith|yeezy|campus|forum|spezial|handball|ozweego|nmd|ultraboost|sl ?72)/i],
+  ['New Balance',/\b(new ?balance|nb ?\d{3,4}|\b(550|530|9060|2002r|574|327|1906r?|990|993)\b)/i],
+  ['Puma',/\b(puma|suede|palermo|speedcat)/i],['Asics',/\b(asics|gel[- ]?(kayano|nyc|1130|lyte))/i],['Converse',/\b(converse|chuck|all ?star)/i],
+  ['Vans',/\b(vans|old ?skool|knu ?skool|sk8)/i],['Reebok',/\b(reebok|club ?c)/i],['Salomon',/\b(salomon|xt-?6)/i],['Lacoste',/\blacoste/i],
+  ['Timberland',/\btimberland/i],['Balenciaga',/\b(balenciaga|triple ?s)/i],['Louis Vuitton',/\b(louis ?vuitton|lv trainer)/i],['Alexander McQueen',/\bmc ?queen/i],['Dior',/\bdior\b/i]];
+function guessBrand(name){for(const[b,re]of BRANDS)if(re.test(name||''))return b;return''}
+const brandList=()=>[...new Set(S.models.map(m=>m.brand).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+let brandF='all';try{brandF=localStorage.getItem('ud-brand')||'all'}catch(_){}
+function setBrandF(b){brandF=b;try{localStorage.setItem('ud-brand',b)}catch(_){}render()}
+function brandChips(){
+  const L=brandList();if(!L.length)return'';
+  const cnt=b=>S.models.filter(m=>b==='all'?true:b==='none'?!m.brand:m.brand===b);
+  const pairs=ms=>ms.reduce((a,m)=>a+Object.values(m.sizes).reduce((x,v)=>x+Math.max(0,v),0),0);
+  const items=[['all','All'],...L.map(b=>[b,b])];if(S.models.some(m=>!m.brand))items.push(['none','No brand']);
+  if(!items.some(([k])=>k===brandF))brandF='all';
+  return`<div class="tabs brandtabs">${items.map(([k,l])=>{const ms=cnt(k);return`<button class="${brandF===k?'on':''}" onclick="setBrandF(${esc(JSON.stringify(k))})">${esc(l)}<i>${pairs(ms)}</i></button>`}).join('')}</div>`;
+}
+function autoBrands(){ // fills brands for models that don't have one yet (once per model)
+  let n=0;S.models.forEach(m=>{if(!m.brand&&!m.brandSet&&!m.brandTried){m.brandTried=true;const b=guessBrand(m.name+' '+(m.keywords||''));if(b){m.brand=b;n++}}});
+  return n;
 }
 
 /* ================= swaps ================= */
@@ -1331,6 +1453,7 @@ let retMode='returns',tab='home',q='',oq='',orderFilter='all',retFilter='returne
 const FAB_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',FAB_SCAN='<svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h3v3H8zM13 13h3v3h-3zM13 9h3M8 15h3"/></svg>';
 render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge()};
 function render(){
+  const W=isWorker();document.body.classList.toggle('worker',W);if(W&&tab!=='stock'&&tab!=='settings')tab='stock';
   // stats
   let pairs=0;S.models.forEach(m=>Object.values(m.sizes).forEach(v=>pairs+=Math.max(0,v)));
   const out=S.ships.filter(s=>ACTIVE(s.cat)).reduce((a,s)=>a+(s.qty||1),0);
@@ -1344,7 +1467,7 @@ function render(){
   $('#syncInfo').innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge();
   $('h1').textContent={home:homeMode==='charges'?'Charges':'Dashboard',stock:'Stock',orders:'Orders',returns:retMode==='swaps'?'Swaps':retMode==='exchanges'?'Exchanges':'Returns',settings:'Settings'}[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  $('#fab').style.display=tab==='settings'||tab==='home'||(tab==='returns'&&retMode!=='returns')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
+  $('#fab').style.display=tab==='settings'||tab==='home'||(W&&tab!=='stock')||(tab==='returns'&&retMode!=='returns')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
   $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='returns'?vReturns():vSettings();
   if(tab==='stock'){const i=$('#q');if(i){i.value=q;i.oninput=e=>{q=e.target.value;$('#mlist').innerHTML=modelCards()}}}
   if(tab==='settings'&&cloud.user&&(!cloudCheck||Date.now()-cloudCheck.at>30000))setTimeout(checkCloud,50);
@@ -1353,20 +1476,22 @@ function render(){
 function ago(t){const s=(Date.now()-t)/1000;if(s<60)return'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';return Math.round(s/86400)+' d ago'}
 
 function vStock(){
-  const n=S.ships.some(x=>x.source==='zr'&&x.product&&!x.modelId&&x.cat!=='received')?productGroups().filter(g=>g.todo.length).length:0;
+  const n=!isWorker()&&S.ships.some(x=>x.source==='zr'&&x.product&&!x.modelId&&x.cat!=='received')?productGroups().filter(g=>g.todo.length).length:0;
   return (n?`<button class="banner" onclick="importProducts()"><b>${n} product${n>1?'s':''} from your ZR orders ${n>1?'aren’t':'isn’t'} in stock yet</b><span>Review and add them at 0 pairs</span></button>`:'')+`<div class="searchw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="search" id="q" placeholder="Search models" autocomplete="off"></div>
+  ${brandChips()}
   <div class="list" id="mlist">${modelCards()}</div>`;
 }
 const SHOE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.5V9l3.5-.5L8 11l4.5 1.5 6 1.5c2 .5 3.5 1.5 3.5 3v1H3a1 1 0 01-1-1z"/><path d="M2 18.5h20"/><path d="M9.5 11.5l1-1.5M12 12.3l1-1.6"/></svg>';
 function modelCards(){
   const t=norm(q);
-  const ms=S.models.filter(m=>!t||norm(m.name+m.ref+m.color+m.keywords).includes(t));
+  const ms=S.models.filter(m=>(brandF==='all'||(brandF==='none'?!m.brand:m.brand===brandF))&&(!t||norm(m.name+m.ref+m.color+m.keywords+(m.brand||'')).includes(t)))
+    .sort((a,b)=>brandF==='all'?(a.brand||'~').localeCompare(b.brand||'~')||a.name.localeCompare(b.name):a.name.localeCompare(b.name));
   if(!S.models.length)return`<div class="empty">${SHOE}<b>Your stock room is empty</b>${S.ships.length?'<button class="btn acc" style="margin-top:14px" onclick="importProducts()">Review products from my ZR orders</button>':'Tap + to add a model, or connect ZR Express in Settings to bring in your products automatically.'}</div>`;
   if(!ms.length)return`<div class="empty">No model matches “${esc(q)}”.</div>`;
   return ms.map(m=>{
     const tot=Object.values(m.sizes).reduce((a,v)=>a+Math.max(0,v),0);
     const out=S.ships.filter(s=>s.modelId===m.id&&ACTIVE(s.cat)).reduce((a,s)=>a+(s.qty||1),0);
-    const sub=[m.ref,m.color,m.price?Number(m.price).toLocaleString('fr-DZ')+' DA':''].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join('');
+    const sub=[m.brand&&brandF==='all'?m.brand:'',m.ref,m.color,m.price&&!isWorker()?Number(m.price).toLocaleString('fr-DZ')+' DA':''].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join('');
     return`<div class="card model" onclick="openModel('${m.id}')">
       <div class="mhead">${m.photo?`<img class="ph" src="${m.photo}" alt="">`:`<div class="ph">${SHOE}</div>`}
       <div style="flex:1;min-width:0"><div class="mname">${esc(m.name)}</div>
@@ -1447,6 +1572,7 @@ function act(id,a){
 }
 
 function vSettings(){
+  if(isWorker())return workerSettings();
   const s=S.settings;
   return`<div class="card">
     <div class="sect">ZR Express connection</div>
@@ -1466,6 +1592,7 @@ function vSettings(){
   </div>
   <div class="card" style="margin-top:12px"><div class="sect">Appearance</div><div class="hint">Saved on this device only.</div>
     <div class="themepick">${['auto','light','dark'].map(t=>`<button class="${getTheme()===t?'on':''}" onclick="setTheme('${t}');render()">${THEME_ICON[t]}${{auto:'Auto',light:'Light',dark:'Dark'}[t]}</button>`).join('')}</div></div>
+  ${teamCard()}
   ${notifCard()}
   ${cloudCard()}
   <div class="card" style="margin-top:12px">
@@ -1518,18 +1645,19 @@ function drawModel(){
     <div style="flex:1"><label style="margin-top:0">Model name *</label><input id="mName" value="${esc(m.name)}" placeholder="e.g. Nike Air Force 1">
     <div class="grid2"><div><label>Reference</label><input id="mRef" value="${esc(m.ref)}"></div><div><label>Color</label><input id="mCol" value="${esc(m.color)}"></div></div></div>
   </div>
-  <div class="grid2"><div><label>Sale price (DA)</label><input id="mPrice" inputmode="numeric" value="${esc(m.price)}"></div>
-  <div><label>ZR product keywords</label><input id="mKw" value="${esc(m.keywords)}" placeholder="af1, air force"></div></div>
+  <div class="grid2"><div><label>Brand</label><input id="mBrand" list="brandList" value="${esc(m.brand||'')}" placeholder="e.g. Nike"><datalist id="brandList">${brandList().map(b=>`<option value="${esc(b)}">`).join('')}</datalist></div>
+  <div class="${isWorker()?'hidden':''}"><label>Sale price (DA)</label><input id="mPrice" inputmode="numeric" value="${esc(m.price)}"></div></div>
+  <div class="${isWorker()?'hidden':''}"><label>ZR product keywords</label><input id="mKw" value="${esc(m.keywords)}" placeholder="af1, air force"></div>
   <label>Sizes &amp; quantities</label>
   <div class="sizes">${sortSizes(m.sizes).map(k=>`<div class="szc"><div class="n">Size<b>${esc(k)}</b></div>
     <div class="q"><button onclick="bump('${esc(k)}',-1)">−</button><span>${m.sizes[k]}</span><button onclick="bump('${esc(k)}',1)">+</button></div>
-    ${m.isNew?'':`<button class="ship-b" onclick="shipPair('${esc(k)}')">Ship a pair</button>`}
+    ${m.isNew||isWorker()?'':`<button class="ship-b" onclick="shipPair('${esc(k)}')">Ship a pair</button>`}
     <button class="rm" onclick="rmSize('${esc(k)}')">remove</button></div>`).join('')}</div>
   <div class="row" style="margin-top:8px"><input id="newSize" placeholder="Size, e.g. 42 or 38-44" style="flex:1"><button class="btn ghost" onclick="addSize()">Add size</button></div>
   <div class="row" style="margin-top:16px"><button class="btn acc" style="flex:1" onclick="saveModel()">Save</button>
-  ${m.isNew?'':`<button class="btn badb" onclick="delModel()">Delete</button>`}</div>`);
+  ${m.isNew||isWorker()?'':`<button class="btn badb" onclick="delModel()">Delete</button>`}</div>`);
 }
-function grab(){Object.assign(edit,{name:$('#mName').value.trim(),ref:$('#mRef').value.trim(),color:$('#mCol').value.trim(),price:$('#mPrice').value.trim(),keywords:$('#mKw').value.trim()})}
+function grab(){const b=$('#mBrand').value.trim();if(b!==(edit.brand||''))edit.brandSet=true;Object.assign(edit,{brand:b,name:$('#mName').value.trim(),ref:$('#mRef').value.trim(),color:$('#mCol').value.trim(),price:$('#mPrice').value.trim(),keywords:$('#mKw').value.trim()})}
 function bump(k,d){grab();edit.sizes[k]=(edit.sizes[k]||0)+d;drawModel()}
 function rmSize(k){grab();if(edit.sizes[k]&&!confirm(`Size ${k} still has ${edit.sizes[k]} pair(s). Remove it?`))return;delete edit.sizes[k];drawModel()}
 function addSize(){
@@ -1546,7 +1674,7 @@ function setPhoto(f){
   img.src=URL.createObjectURL(f);
 }
 function saveModel(){
-  grab();if(!edit.name)return toast('Give the model a name');
+  grab();if(!edit.brand&&!edit.brandSet){edit.brand=guessBrand(edit.name);edit.brandTried=true}if(!edit.name)return toast('Give the model a name');
   const isNew=edit.isNew;delete edit.isNew;
   const i=S.models.findIndex(m=>m.id===edit.id);if(i>=0)S.models[i]=edit;else S.models.unshift(edit);
   // link any waiting ZR parcels that now match this model
@@ -1744,7 +1872,7 @@ function openManual(){
   <button class="btn acc" style="width:100%;margin-top:14px" onclick="openModel($('#pm').value)">Choose a size</button>`);
 }
 window.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
-function autoSync(force){const s=S.settings;if(s.autoSync&&s.apiKey&&s.tenant&&navigator.onLine&&!document.hidden&&(force||Date.now()-(s.lastSync||0)>55*1000))sync(true)}
+function autoSync(force){const s=S.settings;if(!isWorker()&&s.autoSync&&s.apiKey&&s.tenant&&navigator.onLine&&!document.hidden&&(force||Date.now()-(s.lastSync||0)>55*1000))sync(true)}
 setInterval(()=>autoSync(),60*1000);
 
 (async()=>{
@@ -1753,6 +1881,7 @@ setInterval(()=>autoSync(),60*1000);
   S.sync=S.sync||{h:{},pending:{}};S.sync.h=S.sync.h||{};S.sync.pending=S.sync.pending||{};
   S.ships.forEach(sh=>{if(sh.source==='zr'&&sh.key&&!String(sh.id).startsWith('zr-'))sh.id=zrId(sh.key);if(sh.source==='zr'&&sh.zrState&&sh.cat!=='received'&&!sh.manual){const c=mapZR(sh.zrState);if(c!==sh.cat)setCat(sh,c,prettyState(sh.zrState))}});
   if((S.settings.prodV||0)<3){repairProducts(true);S.settings.prodV=3;save()}
+  if(autoBrands())save();
   if((S.settings.swapV||0)<2){
     let undone=0;
     S.ships.filter(x=>x.swapFrom&&(x.history||[]).some(h=>/Swap: pair from .*\(found on ZR\)/.test(h.note||''))&&!x.swapManual).forEach(x=>{unlinkSwap(x.tracking);linesOf(x.tracking).forEach(l=>{l.notSwap=false;l.swapManual=false});undone++});
