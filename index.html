@@ -348,21 +348,69 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px}
 /* ================= storage (IndexedDB, falls back to localStorage) ================= */
 const DBN='shoe-stock', STORE='kv';
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open(DBN,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+let loadFailed=false;
+function lsState(){try{return JSON.parse(localStorage.getItem('shoe-state'))}catch(_){return null}}
 async function load(){
-  try{const db=await idb();return await new Promise(r=>{const q=db.transaction(STORE).objectStore(STORE).get('state');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}
-  catch(e){try{return JSON.parse(localStorage.getItem('shoe-state'))}catch(_){return null}}
+  let d=null,ok=false;
+  for(let i=0;i<2&&!ok;i++){
+    try{
+      const db=await Promise.race([idb(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('idb timeout')),5000))]);
+      d=await new Promise((res,rej)=>{const q=db.transaction(STORE).objectStore(STORE).get('state');q.onsuccess=()=>res(q.result||null);q.onerror=()=>rej(q.error)});
+      ok=true;
+    }catch(e){console.warn('IndexedDB load failed',e)}
+  }
+  loadFailed=!ok;
+  const l=lsState();
+  if(l&&(!d||(l._savedAt||0)>(d._savedAt||0))){d=l;if(!ok)loadFailed=false} // newer copy kept in localStorage
+  return d;
 }
 let saveT;
+async function writeNow(){
+  if(loadFailed)return; // saved data could not be read: never overwrite it with an empty state
+  S._savedAt=Date.now();
+  try{
+    const db=await idb();
+    await new Promise((res,rej)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put(S,'state');tx.oncomplete=()=>{try{db.close()}catch(_){}res()};tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error||new Error('aborted'))});
+    try{localStorage.removeItem('shoe-state')}catch(_){}
+  }catch(e){
+    try{localStorage.setItem('shoe-state',JSON.stringify(S))}catch(_){toast('Could not save!')}
+  }
+}
 function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{
   markDirty();
-  try{const db=await idb();db.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')}
-  catch(e){try{localStorage.setItem('shoe-state',JSON.stringify(S))}catch(_){toast('Could not save!')}}
+  await writeNow();
   pushChanges();
 },150)}
+function flushSave(){if(saveT){clearTimeout(saveT);saveT=null;try{markDirty()}catch(_){}writeNow()}}
+window.addEventListener('pagehide',flushSave);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()});
 
 /* ================= state ================= */
 let S={models:[],ships:[],charges:[],settings:{apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},sync:newSync(),cloud:null};
 function newSync(){return{v:2,base:{},pending:{},full:{},since:{}}}
+
+/* ================= state repair (keeps a bad record from blanking the app) ================= */
+function fixState(){
+  if(!S||typeof S!=='object')S={};
+  if(!Array.isArray(S.models))S.models=[];
+  if(!Array.isArray(S.ships))S.ships=[];
+  if(!Array.isArray(S.charges))S.charges=[];
+  if(!S.settings||typeof S.settings!=='object')S.settings={};
+  S.settings=Object.assign({apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},S.settings);
+  if(!S.settings.rates||typeof S.settings.rates!=='object')S.settings.rates={};
+  if(!S.sync||typeof S.sync!=='object')S.sync=newSync();
+  for(const k of ['base','pending','full','since'])if(!S.sync[k]||typeof S.sync[k]!=='object')S.sync[k]={};
+  S.models=S.models.filter(m=>m&&typeof m==='object'&&m.id!==undefined);
+  S.models.forEach(m=>{
+    if(!m.sizes||typeof m.sizes!=='object'||Array.isArray(m.sizes))m.sizes={};
+    for(const k in m.sizes){const v=Number(m.sizes[k]);m.sizes[k]=isFinite(v)?v:0}
+    if(m.name==null)m.name='';
+  });
+  S.ships=S.ships.filter(s=>s&&typeof s==='object'&&s.id!==undefined);
+  S.ships.forEach(s=>{if(!Array.isArray(s.history))s.history=[];if(!s.cat)s.cat='unknown'});
+  S.charges=S.charges.filter(c=>c&&typeof c==='object');
+}
+
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const zrId=k=>'zr-'+String(k).replace(/[^\w.-]/g,'_');
 const $=s=>document.querySelector(s);
@@ -764,7 +812,7 @@ function startSync(){
   for(const col of syncCols()){
     const ref=F.collection(db,'users',uid,col);
     const q=since[col]?F.query(ref,F.where('_srv','>',F.Timestamp.fromMillis(since[col]-(window.SYNC_MARGIN??120000)))):ref;
-    unsub.push(F.onSnapshot(q,snap=>applyRemote(col,snap),onErr));
+    unsub.push(F.onSnapshot(q,snap=>{try{applyRemote(col,snap)}catch(e){console.error('sync apply',e);cloud.state='error';cloud.err='Sync problem: '+e.message;try{render()}catch(_){}}},onErr));
   }
   if(!isWorker())unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
     const r=d.exists()?d.data():null;
@@ -1622,6 +1670,7 @@ let retMode='returns',tab='home',q='',oq='',orderFilter='all',retFilter='returne
 const FAB_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',FAB_SCAN='<svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h3v3H8zM13 13h3v3h-3zM13 9h3M8 15h3"/></svg>';
 render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge()};
 function render(){
+  fixState();
   const W=isWorker();document.body.classList.toggle('worker',W);if(W&&tab!=='stock'&&tab!=='settings')tab='stock';
   // stats
   let pairs=0;S.models.forEach(m=>Object.values(m.sizes).forEach(v=>pairs+=Math.max(0,v)));
@@ -2047,9 +2096,10 @@ window.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()})
 function autoSync(force){const s=S.settings;if(!isWorker()&&s.autoSync&&s.apiKey&&s.tenant&&navigator.onLine&&!document.hidden&&(force||Date.now()-(s.lastSync||0)>55*1000))sync(true)}
 setInterval(()=>autoSync(),60*1000);
 
-(async()=>{
-  const d=await load();if(d){S=d;S.settings=Object.assign({apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},d.settings||{})}
-  S.charges=S.charges||[];S.settings.rates=S.settings.rates||{};
+async function boot(){
+  const d=await load();if(d){S=d}
+  fixState();
+  if(loadFailed)setTimeout(()=>toast('Could not read saved data. Close and reopen the app (nothing was overwritten).'),500);
   if(!S.sync||S.sync.v!==2){const old=S.sync||{};S.sync=Object.assign(newSync(),{v:0,uid:old.uid})} // upgraded: the first connection downloads everything once
   takeSnapshot('When the app opened');
   S.ships.forEach(sh=>{if(sh.source==='zr'&&sh.key&&!String(sh.id).startsWith('zr-'))sh.id=zrId(sh.key);if(sh.source==='zr'&&sh.zrState&&sh.cat!=='received'&&!sh.manual){const c=mapZR(sh.zrState);if(c!==sh.cat)setCat(sh,c,prettyState(sh.zrState))}});
@@ -2072,7 +2122,28 @@ setInterval(()=>autoSync(),60*1000);
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
   if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.open)openFromUrl(e.data.open)});
   if(location.search)openFromUrl(location.href);
-})();
+}
+function showFatal(e){
+  console.error('Urban Drip error',e);
+  const v=document.getElementById('view');if(!v)return;
+  if(v.innerHTML.trim().length>50)return; // app is showing something: don't cover it
+  v.innerHTML=`<div style="padding:24px;font-family:system-ui,sans-serif;line-height:1.5"><h2 style="margin:0 0 8px">Something went wrong</h2>
+  <p style="color:#6b7280">Your data is NOT deleted. Tap the button to try again; if it keeps happening, send a screenshot of the message below.</p>
+  <pre style="white-space:pre-wrap;background:#00000012;padding:10px;border-radius:10px;font-size:12px">${esc(String(e&&e.stack||e&&e.message||e).slice(0,600))}</pre>
+  <button class="btn acc" style="width:100%;margin:6px 0" onclick="location.reload()">Try again</button>
+  <button class="btn" style="width:100%;margin:6px 0" onclick="repairAndReload()">Repair saved data and reload</button>
+  <button class="btn" style="width:100%;margin:6px 0" onclick="downloadRaw()">Download a copy of my data</button></div>`;
+}
+async function rawState(){try{const db=await idb();return await new Promise(r=>{const q=db.transaction(STORE).objectStore(STORE).get('state');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}catch(_){return lsState()}}
+async function downloadRaw(){const d=await rawState();const b=new Blob([JSON.stringify(d||{},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='urban-drip-data.json';a.click()}
+async function repairAndReload(){
+  try{const d=await rawState();if(d){localStorage.setItem('shoe-state-backup',JSON.stringify(d).slice(0,4e6));S=d;fixState();S.sync=newSync();loadFailed=false;await writeNow()}}catch(e){}
+  try{const rs=await navigator.serviceWorker.getRegistrations();rs.forEach(r=>r.unregister());const ks=await caches.keys();ks.forEach(k=>caches.delete(k))}catch(_){}
+  location.reload();
+}
+window.addEventListener('error',e=>showFatal(e.error||e.message));
+window.addEventListener('unhandledrejection',e=>{if(!document.getElementById('view').innerHTML.trim())showFatal(e.reason)});
+boot().catch(showFatal);
 </script>
 </body>
 </html>

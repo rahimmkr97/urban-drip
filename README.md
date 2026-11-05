@@ -104,3 +104,7 @@ Stock is grouped by brand. Tap the ⇅ button next to search: drag brands (which
 ## Safe sync (v18)
 - Devices send only the fields they changed; pair counts are sent as +/- changes, so the PC, phones and workers can all edit stock at the same time without overwriting each other. Device clocks no longer matter.
 - **Stock restore points** (Settings): a copy of the stock is kept on each device when the app opens, every hour, and every time another device lowers the stock. "Restore" puts those counts back on every device.
+
+
+## Troubleshooting (blank screen)
+The app now repairs damaged saved data on start, keeps a recovery screen with "Try again", "Repair saved data and reload" and "Download a copy of my data", and never overwrites your saved data if it cannot be read. If Firebase rules were set to test mode, they expire after 30 days: use the rules shown above.
