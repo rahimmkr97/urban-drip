@@ -64,6 +64,10 @@ nav{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(14p
 nav button{border:0;background:none;color:var(--mute);height:46px;padding:0 12px;border-radius:999px;font-weight:650;font-size:13px;display:flex;align-items:center;gap:7px;position:relative;transition:background .2s,color .2s}
 nav button svg{width:21px;height:21px;flex:none}
 nav button .lb{display:none}
+nav{max-width:calc(100vw - 16px)}
+@media (max-width:420px){nav button{padding:0 10px}}
+.dpbtn{display:flex;align-items:center;justify-content:center;gap:10px}
+.dpbtn svg{width:24px;height:24px}
 nav button.on{background:var(--ink);color:var(--bg)}
 nav button.on .lb{display:inline}
 nav .badge[hidden]{display:none}
@@ -175,7 +179,7 @@ details summary{cursor:pointer}
 .chgl small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
 .chgl .amt{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hidden{display:none!important}
-body.worker nav button[data-tab=home],body.worker nav button[data-tab=orders],body.worker nav button[data-tab=returns],body.worker .strip div:not(:first-child),body.worker .themeb+*{display:none!important}
+body.worker nav button[data-tab=home],body.worker nav button[data-tab=orders],body.worker nav button[data-tab=returns],body.worker nav button[data-tab=dispatch],body.worker .strip div:not(:first-child),body.worker .themeb+*{display:none!important}
 body.worker .strip{grid-template-columns:1fr}
 .brandtabs{margin-top:10px}
 .searchw .arrb{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:var(--fill);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -335,6 +339,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px}
   <button data-tab="home" class="on" aria-label="Dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lb">Dashboard</span><span class="badge" id="homeBadge" hidden></span></button>
   <button data-tab="stock" aria-label="Stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg><span class="lb">Stock</span></button>
   <button data-tab="orders" aria-label="Orders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l2 4v13a1 1 0 01-1 1H5a1 1 0 01-1-1V7z"/><path d="M4 7h16M9 11h6"/></svg><span class="lb">Orders</span><span class="badge" id="navBadge" hidden></span></button>
+  <button data-tab="dispatch" aria-label="Dispatch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg><span class="lb">Dispatch</span></button>
   <button data-tab="returns" aria-label="Returns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg><span class="lb">Returns</span><span class="badge" id="retBadge" hidden></span></button>
   <button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--card)"/><circle cx="15" cy="12" r="2" fill="var(--card)"/><circle cx="7" cy="18" r="2" fill="var(--card)"/></svg><span class="lb">Settings</span></button>
 </nav>
@@ -420,6 +425,21 @@ const sortSizes=o=>Object.keys(o).sort((a,b)=>parseFloat(a)-parseFloat(b)||a.loc
 const CAT={pending:'Not shipped yet',ready:'Ready to ship',out:'Shipped',delivered:'Delivered',toReturn:'Returning',returned:'Returned',received:'Back in stock',swapped:'Swapped',unknown:'Other'};
 const ACTIVE=c=>c==='pending'||c==='ready'||c==='out'||c==='unknown';
 const RET=c=>c==='toReturn'||c==='returned';
+/* new orders of the day + dispatch (orders that left your stock) */
+const dayStart=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
+const orderKey=s=>s.tracking||s.id;
+const isNewToday=s=>!s.dispatched&&!s.exchange&&ACTIVE(s.cat)&&(s.createdAt||0)>=dayStart();
+const newOrdersCount=()=>new Set(S.ships.filter(isNewToday).map(orderKey)).size;
+const dispatchedCount=()=>new Set(S.ships.filter(s=>s.dispatched).map(orderKey)).size;
+function dispatchLinesOf(s){return s.tracking?S.ships.filter(x=>x.tracking===s.tracking):[s]}
+function setDispatched(s,on){
+  const t=Date.now();
+  dispatchLinesOf(s).forEach(l=>{
+    if(on){l.dispatched=t;l.history=l.history||[];l.history.push({at:t,cat:l.cat,note:'Dispatched'})}
+    else delete l.dispatched;
+  });
+}
+function actDispatch(id,on){const s=S.ships.find(x=>x.id===id);if(!s)return;setDispatched(s,on);save();render();toast(on?'Dispatched':'Dispatch undone')}
 function prettyState(t){t=String(t||'').trim();if(!t)return'';if(/[_]/.test(t))t=t.replace(/_+/g,' ');else if(/[a-z][A-Z]/.test(t))t=t.replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase();return t.charAt(0).toUpperCase()+t.slice(1)}
 
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
@@ -1631,7 +1651,7 @@ function vHome(){
     <button class="kpi" onclick="orderFilter='all';go('orders')"><b>${st.orders}</b><span>orders</span><small>${st.active} in progress, ${st.delivered} delivered (${st.pairsSold} pair${st.pairsSold!==1?'s':''})</small></button>
     <button class="kpi" onclick="retFilter='returned';go('returns')"><b class="${st.returns?'r':''}">${st.returns}</b><span>returns</span><small>${st.waitingBack?`${st.waitingBack} not back in stock yet`:'all back in stock'}</small></button>
     <button class="kpi" onclick="retMode='exchanges';go('returns')"><b>${st.exchanges}</b><span>exchanges</span><small>${st.exWaiting?`${st.exWaiting} old pair${st.exWaiting>1?'s':''} still to come back`:'all old pairs back'}</small></button>
-    <button class="kpi" onclick="retMode='swaps';go('returns')"><b>${st.swaps}</b><span>swaps</span><small>returned pairs sent to new clients</small></button>
+    <button class="kpi" onclick="orderFilter='new';listLimit=60;go('orders')"><b>${newOrdersCount()}</b><span>new orders</span><small>today, not dispatched yet</small></button>
   </div>
   ${st.best.length?`<div class="card best"><div class="bhead">Best-selling models</div>
     ${st.best.map((b,i)=>{const top=Object.entries(b.sizes).sort((x,y)=>y[1]-x[1])[0];const max=Math.max(st.best[0].sold,1);
@@ -1683,10 +1703,10 @@ function render(){
   const nS=swapSuggestions().length,rb=$('#retBadge');rb.hidden=!(nRet+nS);rb.textContent=nRet+nS;
   const ls=S.settings.lastSync;
   $('#syncInfo').innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge();
-  $('h1').textContent={home:homeMode==='charges'?'Charges':'Dashboard',stock:'Stock',orders:'Orders',returns:retMode==='swaps'?'Swaps':retMode==='exchanges'?'Exchanges':'Returns',settings:'Settings'}[tab];
+  $('h1').textContent={home:homeMode==='charges'?'Charges':'Dashboard',stock:'Stock',orders:'Orders',returns:retMode==='swaps'?'Swaps':retMode==='exchanges'?'Exchanges':'Returns',dispatch:'Dispatch',settings:'Settings'}[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  $('#fab').style.display=tab==='settings'||tab==='home'||(W&&tab!=='stock')||(tab==='returns'&&retMode!=='returns')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
-  $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='returns'?vReturns():vSettings();
+  $('#fab').style.display=tab==='settings'||tab==='home'||(W&&tab!=='stock')||(tab==='returns'&&retMode!=='returns')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'||tab==='dispatch'?FAB_SCAN:FAB_PLUS;
+  $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='dispatch'?vDispatch():tab==='returns'?vReturns():vSettings();
   if(tab==='stock'){const i=$('#q');if(i){i.value=q;i.oninput=e=>{q=e.target.value;$('#mlist').innerHTML=modelCards()}}}
   if(tab==='settings'&&cloud.user&&(!cloudCheck||Date.now()-cloudCheck.at>30000))setTimeout(checkCloud,50);
   if(tab==='orders'){const i=$('#oq');if(i){i.value=oq;i.oninput=e=>{oq=e.target.value;listLimit=60;$('#olist').innerHTML=orderList()}}}
@@ -1728,20 +1748,23 @@ function syncButton(){
 }
 function orderMatches(s){
   const f=orderFilter;
-  if(f==='unlinked')return!s.modelId&&s.cat!=='received';
-  if(f!=='all'&&s.cat!==f)return false;
+  if(f==='unlinked'){if(s.modelId||s.cat==='received')return false}
+  else if(f==='new'){if(!isNewToday(s))return false}
+  else if(f==='dispatched'){if(!s.dispatched)return false}
+  else if(f!=='all'&&s.cat!==f)return false;
   if(oq){const t=norm(oq);return norm([s.tracking,s.customer,s.phone,s.city,s.product,(model(s.modelId)||{}).name,s.size].join(' ')).includes(t)}
   return true;
 }
 function orderList(){
-  const list=S.ships.filter(orderMatches).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-  if(!list.length)return`<div class="empty">${SHOE}<b>No orders here</b>${oq?'Nothing matches your search.':'New ZR Express orders appear here on their own.'}</div>`;
+  const list=S.ships.filter(orderMatches).sort((a,b)=>orderFilter==='dispatched'?(b.dispatched||0)-(a.dispatched||0):(b.createdAt||0)-(a.createdAt||0));
+  if(!list.length)return`<div class="empty">${SHOE}<b>No orders here</b>${oq?'Nothing matches your search.':orderFilter==='new'?'No new orders today. Orders created today and not dispatched yet show up here.':orderFilter==='dispatched'?'Orders you scan in the Dispatch tab show up here.':'New ZR Express orders appear here on their own.'}</div>`;
   return list.slice(0,listLimit).map(shipCard).join('')+(list.length>listLimit?`<button class="btn ghost" style="width:100%" onclick="listLimit+=60;$('#olist').innerHTML=orderList()">Show more (${list.length-listLimit} left)</button>`:'');
 }
 function vOrders(){
   const c={};S.ships.forEach(s=>c[s.cat]=(c[s.cat]||0)+1);
   const unl=S.ships.filter(s=>!s.modelId&&s.cat!=='received').length;
-  const f=[['all','All',S.ships.length],['pending','Not shipped yet',c.pending],['ready','Ready to ship',c.ready],['out','Shipped',c.out],['delivered','Delivered',c.delivered],['toReturn','Returning',c.toReturn],['returned','Returned',c.returned],['swapped','Swapped',c.swapped]];
+  if(['pending','ready','swapped'].includes(orderFilter))orderFilter='all';
+  const f=[['all','All',S.ships.length],['new','New today',newOrdersCount()],['dispatched','Dispatched',dispatchedCount()],['out','Shipped',c.out],['delivered','Delivered',c.delivered],['toReturn','Returning',c.toReturn],['returned','Returned',c.returned]];
   if(unl)f.push(['unlinked','Needs linking',unl]);
   return`<div class="searchw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="search" id="oq" placeholder="Search name, phone, tracking" autocomplete="off"></div>
     <div class="tabs">${f.map(([k,l,n])=>`<button class="${orderFilter===k?'on':''}" onclick="orderFilter='${k}';listLimit=60;render()">${l}${n?`<i>${n}</i>`:''}</button>`).join('')}</div>
@@ -1770,6 +1793,8 @@ function shipCard(s){
   let acts='';
   if(RET(s.cat))acts+=`<button class="btn sm okb" onclick="act('${s.id}','recv')">Back in stock</button>`;
   if(s.source!=='zr'&&ACTIVE(s.cat))acts+=`<button class="btn sm okb" onclick="act('${s.id}','del')">Delivered</button><button class="btn sm badb" onclick="act('${s.id}','ret')">Cancelled</button>`;
+  if(s.dispatched)acts+=`<button class="btn sm ghost" onclick="actDispatch('${s.id}',false)">Undo dispatch</button>`;
+  else if(ACTIVE(s.cat))acts+=`<button class="btn sm acc" onclick="actDispatch('${s.id}',true)">Dispatch</button>`;
   if(s.phone)acts+=`<a class="btn sm ghost" href="tel:${esc(s.phone)}" onclick="event.stopPropagation()">Call</a>`;
   acts+=`<button class="btn sm ghost" onclick="openShip('${s.id}')">${m?'Details':'Link to model'}</button>`;
   const meta=[s.tracking?esc(s.tracking):'Shipped by hand',s.amount?Number(s.amount).toLocaleString('fr-DZ')+' DA':'',s.createdAt?new Date(s.createdAt).toLocaleDateString('fr-DZ',{day:'numeric',month:'short'}):''].filter(Boolean).map(x=>`<span>${x}</span>`).join('');
@@ -1777,6 +1802,7 @@ function shipCard(s){
     ${s.customer||s.city?`<div class="who">${esc(s.customer||'')}${s.city?`<span style="color:var(--mute)">${s.customer?', ':''}${esc(s.city)}</span>`:''}</div>`:''}
     <div class="meta">${meta}</div></div>
     <span class="pill p-${s.cat}">${s.isNew?'New · ':''}${CAT[s.cat]||s.cat}</span></div>
+    ${s.dispatched?`<span class="swaptag ex">Dispatched · ${new Date(s.dispatched).toLocaleString('fr-DZ',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span>`:''}
     ${s.exchange?`<span class="swaptag ex">Exchange${s.exchangeOf?' · for '+esc(s.exchangeOf):''}</span>`:''}${s.exchangedBy?`<span class="swaptag ex">Exchanged · see ${esc(s.exchangedBy)}</span>`:''}
     ${s.swapFrom?`<span class="swaptag">Swap · pair from ${esc(s.swapFrom)}</span>`:s.swappedTo?`<span class="swaptag">Swapped · pair sent to ${esc(s.swappedTo)}</span>`:s.swap?'<span class="swaptag">Swap</span>':''}
     ${s.zrState||s.note?`<div class="zrs">${s.zrState?`ZR status: <b>${esc(prettyState(s.zrState))}</b>`:''}${s.note?`<span class="note">Note: ${esc(s.note)}</span>`:''}${s.cancelReason?`<span class="why">Cancel reason: <b>${esc(s.cancelReason)}</b></span>`:''}</div>`:''}
@@ -1973,14 +1999,14 @@ function delShip(id){
 
 
 /* ================= returns: scan the ZR label ================= */
-let scanStream=null,scanTimer=null,detector=null,scanCanvas=null,scanBusy=false;
+let scanStream=null,scanTimer=null,detector=null,scanCanvas=null,scanBusy=false,scanMode='return';
 function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(new Error('could not load scanner'));document.head.appendChild(e)})}
-async function openScanner(){
-  stopScan();scanBusy=false;
-  sheet(`<h2>Scan returned parcel<button class="x" onclick="closeSheet()">×</button></h2>
+async function openScanner(mode){
+  stopScan();scanBusy=false;scanMode=mode==='dispatch'?'dispatch':'return';const DP=scanMode==='dispatch';
+  sheet(`<h2>${DP?'Scan order to dispatch':'Scan returned parcel'}<button class="x" onclick="closeSheet()">×</button></h2>
     <div class="scanbox"><video id="scv" playsinline muted autoplay></video><div class="scanframe"></div></div>
-    <div class="hint" id="scmsg" style="text-align:center">Point the camera at the QR code on the ZR label.</div>
-    <div class="row"><input id="scManual" placeholder="Or type the tracking number" autocomplete="off" onkeydown="if(event.key==='Enter')handleScan(this.value)"><button class="btn ghost" onclick="handleScan($('#scManual').value)">Find</button></div>`);
+    <div class="hint" id="scmsg" style="text-align:center">Point the camera at the QR code on the ZR label.${DP?' The order moves to Dispatched.':''}</div>
+    <div class="row"><input id="scManual" placeholder="Or type the tracking number" autocomplete="off" onkeydown="if(event.key==='Enter')handleScan(this.value)"><button class="btn ghost" onclick="handleScan($('#scManual').value)">${DP?'Dispatch':'Find'}</button></div>`);
   try{
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('this browser has no camera access');
     scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
@@ -2035,13 +2061,53 @@ async function handleScan(text){
     sheet(`<h2>Parcel not found<button class="x" onclick="closeSheet()">×</button></h2>
       <div class="box">No order matches <b>${esc(raw.slice(0,80))}</b>.${S.settings.apiKey?' It wasn’t found on ZR Express either.':''}</div>
       <div class="hint">Check that this is a ZR Express label from your account, or type the tracking number printed under the code.</div>
-      <button class="btn acc" style="width:100%;margin-top:10px" onclick="openScanner()">Scan again</button>`);
+      <button class="btn acc" style="width:100%;margin-top:10px" onclick="openScanner('${scanMode}')">Scan again</button>`);
     return;
   }
+  if(scanMode==='dispatch')return showDispatch(lines);
   let L0=lines[0];
   if(!L0.exchange&&L0.exchangedBy&&!lines.some(x=>RET(x.cat)))L0=linesOf(L0.exchangedBy)[0]||L0; // old label of an exchanged order
   if(L0.exchange&&!RET(L0.cat))return showExchange(L0.tracking);
   showReturn(L0.tracking);
+}
+
+/* ================= dispatch: scan the QR code when an order leaves your stock ================= */
+function dispLines(lines){return lines.map(s=>{const m=model(s.modelId);return`<div class="rline"><div style="flex:1;min-width:0"><div class="t">${m?`${esc(m.name)} <span class="szb">${esc(s.size)}</span>${(s.qty||1)>1?' ×'+s.qty:''}`:`<span style="color:var(--bad)">${esc(s.product||'Unknown product')}</span>`}</div></div></div>`}).join('')}
+function dispatchGo(id){const s=S.ships.find(x=>x.id===id);if(s)showDispatch(dispatchLinesOf(s),true)}
+function showDispatch(lines,force){
+  const L0=lines[0],tr=L0.tracking||'';
+  const info=`<div class="box"><b>${esc(tr||'Order')}</b><br>${esc(L0.customer||'')}${L0.city?', '+esc(L0.city):''}${L0.zrState?`<br>ZR status: <b>${esc(prettyState(L0.zrState))}</b>`:''}</div><div class="rlines">${dispLines(lines)}</div>`;
+  const next=`<button class="btn ghost" style="width:100%;margin-top:8px" onclick="openScanner('dispatch')">Scan next order</button>`;
+  const at=t=>new Date(t).toLocaleString('fr-DZ',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  if(L0.dispatched&&!force){
+    sheet(`<h2>Already dispatched<button class="x" onclick="closeSheet()">×</button></h2>${info}
+      <div class="box" style="color:var(--warn);font-weight:650">This order was dispatched on ${at(L0.dispatched)}.</div>
+      <button class="btn badb" style="width:100%;margin-top:8px" onclick="actDispatch('${L0.id}',false);openScanner('dispatch')">Undo dispatch</button>${next}`);
+    return;
+  }
+  if(!force&&!lines.some(x=>ACTIVE(x.cat))){
+    sheet(`<h2>Check this order<button class="x" onclick="closeSheet()">×</button></h2>${info}
+      <div class="hint" style="color:var(--warn)">ZR shows this parcel as <b>${esc(CAT[L0.cat]||L0.cat)}</b>. Dispatch it anyway?</div>
+      <button class="btn acc" style="width:100%;margin-top:10px;padding:16px" onclick="dispatchGo('${L0.id}')">Dispatch anyway</button>${next}`);
+    return;
+  }
+  setDispatched(L0,true);save();
+  const unl=lines.some(x=>!x.modelId);
+  sheet(`<h2>Dispatched ✓<button class="x" onclick="closeSheet()">×</button></h2>${info}
+    <div class="box" style="color:var(--ok);font-weight:650">Moved to Orders → Dispatched.</div>
+    ${unl?`<div class="hint" style="color:var(--warn)">This order isn’t linked to a model, so no pair was taken from stock. Link it in Orders → Needs linking.</div>`:''}
+    <button class="btn acc" style="width:100%;margin-top:10px;padding:16px" onclick="openScanner('dispatch')">Scan next order</button>
+    <button class="btn badb" style="width:100%;margin-top:8px" onclick="actDispatch('${L0.id}',false);closeSheet()">Undo</button>`);
+}
+function dispatchManual(){const i=$('#dpManual'),v=i&&i.value.trim();if(!v)return toast('Type or scan a tracking number');scanMode='dispatch';scanBusy=false;handleScan(v);i.value=''}
+function vDispatch(){
+  const t0=dayStart(),seen=new Set(),today=[];
+  S.ships.filter(s=>s.dispatched>=t0).sort((a,b)=>b.dispatched-a.dispatched).forEach(s=>{const k=orderKey(s);if(!seen.has(k)){seen.add(k);today.push(s)}});
+  return`<button class="btn acc dpbtn" style="width:100%;padding:20px;font-size:17px" onclick="openScanner('dispatch')">${FAB_SCAN}Scan an order to dispatch</button>
+    <div class="row" style="margin-top:10px"><input id="dpManual" placeholder="Or type the tracking number" autocomplete="off" onkeydown="if(event.key==='Enter')dispatchManual()"><button class="btn ghost" onclick="dispatchManual()">Dispatch</button></div>
+    <div class="hint" style="margin-top:10px"><b>${today.length}</b> dispatched today · <a href="#" onclick="orderFilter='new';go('orders');return false"><b>${newOrdersCount()}</b> new order${newOrdersCount()===1?'':'s'} waiting</a></div>
+    <div class="list" style="margin-top:6px">${today.length?today.map(shipCard).join(''):`<div class="empty">${SHOE}<b>Nothing dispatched yet today</b>Scan the QR code on each order as it leaves your stock.</div>`}</div>
+    <button class="btn ghost" style="width:100%;margin-top:12px" onclick="orderFilter='dispatched';go('orders')">See all dispatched orders</button>`;
 }
 function showExchange(tr){
   const L=linesOf(tr)[0],back=(L.exBack&&L.exBack.items)||[];
@@ -2085,7 +2151,7 @@ function confirmReturn(tr){
 /* ================= wiring ================= */
 function go(t){tab=t;window.scrollTo(0,0);render()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
-$('#fab').onclick=()=>tab==='stock'?openModel(null):tab==='returns'?openScanner():openManual();
+$('#fab').onclick=()=>tab==='stock'?openModel(null):tab==='returns'?openScanner():tab==='dispatch'?openScanner('dispatch'):openManual();
 function openManual(){
   if(!S.models.length)return toast('Add a model first');
   sheet(`<h2>Ship a pair<button class="x" onclick="closeSheet()">×</button></h2>
