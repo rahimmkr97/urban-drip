@@ -666,7 +666,7 @@ function productGroups(){
     let g=G.get(key);if(!g){const pp=parseProduct(sh.product,sh.productSize);g={key,raw:sh.product+(sh.productSize?' · '+sh.productSize:''),name:pp.name,size:pp.size,price:sh.unitPrice,ships:[],orders:0};G.set(key,g)}
     g.ships.push(sh);g.orders+=sh.qty||1;
   });
-  return[...G.values()].map(g=>{g.todo=g.ships.filter(x=>!x.modelId&&x.cat!=='received');return g}).sort((a,b)=>b.todo.length-a.todo.length||a.name.localeCompare(b.name));
+  return[...G.values()].map(g=>{g.todo=g.ships.filter(x=>!x.modelId&&x.cat!=='received');return g}).sort((a,b)=>b.todo.length-a.todo.length||String(a.name||'').localeCompare(String(b.name||'')));
 }
 let impGroups=[];
 function importProducts(){
@@ -1123,7 +1123,7 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync=newSync();S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
-const APP_VERSION='20.1';
+const APP_VERSION='20.2';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -1758,10 +1758,11 @@ function monthBlock(){
     <div class="card" style="padding:4px 16px">${list.map(k=>{const r=monthCharges(k);return`<div class="chgrow" style="${k===list[0]?'border-top:0;margin-top:0':''};padding:10px 0"><span>${monthName(k)}${k===cur?' <i>(so far)</i>':''}</span><span><b>${da(r.da)}</b> <i>${eur(r.eur)}</i></span></div>`}).join('')}</div>`;
 }
 const isoDay=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-function openAd(id){
+function openAd(id){try{openAd0(id)}catch(e){console.error(e);toast('Start an ad failed: '+e.message);try{localStorage.setItem('ud-lasterr','openAd: '+(e.stack||e.message))}catch(_){}}}
+function openAd0(id){
   const c=id?S.charges.find(x=>x.id===id):{id:'',kind:'ad',modelId:'',daily:'',start:Date.now(),end:null,note:''};if(!c)return;
   sheet(`<h2>${id?'Edit ad':'Start an ad'}<button class="x" onclick="closeSheet()">×</button></h2>
-    <label>Sponsored pair (model)</label><select id="adM"><option value="">General ads (no specific model)</option>${S.models.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${m.id}" ${m.id===c.modelId?'selected':''}>${esc(m.name)}</option>`).join('')}</select>
+    <label>Sponsored pair (model)</label><select id="adM"><option value="">General ads (no specific model)</option>${S.models.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(m=>`<option value="${m.id}" ${m.id===c.modelId?'selected':''}>${esc(m.name||'(no name)')}</option>`).join('')}</select>
     <div class="grid2"><div><label>Amount per day (€)</label><input id="adE" inputmode="decimal" value="${esc(c.daily)}" placeholder="e.g. 5"></div><div><label>First day</label><input id="adS" type="date" value="${isoDay(c.start)}"></div></div>
     ${id&&c.end?`<label>Last day</label><input id="adEnd" type="date" value="${isoDay(c.end)}">`:''}
     <div id="adPrev" class="hint"></div>
@@ -1809,7 +1810,7 @@ function openCharge(id){
   const c=id?S.charges.find(x=>x.id===id):{id:'',modelId:'',eur:'',date:Date.now(),note:''};if(!c)return;
   const d=new Date(c.date),iso=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   sheet(`<h2>${id?'Edit ad payment':'Add an ad payment'}<button class="x" onclick="closeSheet()">×</button></h2>
-    <label>Sponsored model</label><select id="cgM"><option value="">General ads (no specific model)</option>${S.models.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${m.id}" ${m.id===c.modelId?'selected':''}>${esc(m.name)}</option>`).join('')}</select>
+    <label>Sponsored model</label><select id="cgM"><option value="">General ads (no specific model)</option>${S.models.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(m=>`<option value="${m.id}" ${m.id===c.modelId?'selected':''}>${esc(m.name)}</option>`).join('')}</select>
     <div class="grid2"><div><label>Amount paid (€)</label><input id="cgE" inputmode="decimal" value="${esc(c.eur)}" placeholder="e.g. 15"></div><div><label>Date</label><input id="cgD" type="date" value="${iso}"></div></div>
     <div id="cgPrev" class="hint"></div>
     <label>Note (optional)</label><input id="cgN" value="${esc(c.note||'')}" placeholder="e.g. Instagram, 5 days">
