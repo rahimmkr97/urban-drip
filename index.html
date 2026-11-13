@@ -412,7 +412,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const _ph=new Map();
 function photoSrc(m){ // m.photo is a data: URL (kept for sync); screens use a light blob: URL made once
-  const p=m&&m.photo;if(!p)return'';if(!p.startsWith('data:'))return p;
+  const p=m&&m.photo;if(!p||typeof p!=='string')return'';if(!p.startsWith('data:'))return p;
   const c=_ph.get(m.id);if(c&&c.src===p)return c.url;
   try{const i=p.indexOf(','),bin=atob(p.slice(i+1)),u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);
     const url=URL.createObjectURL(new Blob([u],{type:(p.slice(5,p.indexOf(';'))||'image/jpeg')}));if(c)URL.revokeObjectURL(c.url);_ph.set(m.id,{src:p,url});return url}
@@ -432,7 +432,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 /* ================= stock accounting ================= */
 // A shipment "takes" its pair(s) out of stock once it is linked to a model+size.
 // Cancelled/returned parcels stay out of stock until you tap "Received back".
-const waitsDispatch=sh=>S.settings.stockOnDispatch!==false&&isCourier(sh)&&!sh.dispatched&&(sh.cat==='pending'||sh.cat==='ready');
+const waitsDispatch=sh=>S.settings.stockOnDispatch===true&&isCourier(sh)&&!sh.dispatched&&(sh.cat==='pending'||sh.cat==='ready');
 function take(sh){
   if(sh.legacy||sh.swapFrom||sh.stockTaken||!sh.modelId||!sh.size||sh.cat==='received'||sh.cat==='swapped')return; // a swap order uses the returned pair, not your stock
   if(waitsDispatch(sh))return;   // the pair leaves stock when the order is scanned in Dispatch
@@ -752,6 +752,26 @@ function resetAutoProducts(){
   S.models=S.models.filter(m=>!ids.has(m.id));save();render();importProducts();
 }
 
+/* ----- link an order line to a model from its product text ----- */
+function linkLine(sh,res){
+  if(!sh||sh.modelId||!sh.product||sh.cat==='received')return false;
+  let g=guessMatch(sh.product);
+  const pp=parseProduct(sh.product,sh.productSize);
+  if(g.modelId){const m=model(g.modelId);if(m&&pp.size!=='One size')g.size=pp.size;if(m&&g.size&&!(g.size in m.sizes))m.sizes[g.size]=0}
+  if((!g.modelId||!g.size)&&!sh.legacy&&S.settings.autoImport!==false){const e=ensureProduct(sh.product,sh.unitPrice,sh.productSize);g=e;if(e.created&&res)res.products=(res.products||0)+1}
+  if(!g.modelId||!g.size)return false;
+  sh.modelId=g.modelId;sh.size=g.size;sh.review=false;take(sh);return true;
+}
+function quickLink(id){
+  const sh=S.ships.find(x=>x.id===id);if(!sh||!sh.product)return;
+  const pp=parseProduct(sh.product,sh.productSize);let m=S.models.find(x=>norm(x.name)===norm(pp.name));
+  if(!m){const e=ensureProduct(sh.product,sh.unitPrice,sh.productSize);m=model(e.modelId)}
+  if(!m)return toast('Could not add this product');if(!(pp.size in m.sizes))m.sizes[pp.size]=0;
+  // the same product in other orders is linked too
+  let n=0;S.ships.forEach(x=>{if(!x.modelId&&x.product&&x.cat!=='received'&&norm(parseProduct(x.product,x.productSize).name)===norm(pp.name)){const z=parseProduct(x.product,x.productSize).size;if(z==='One size')return;x.modelId=m.id;x.size=z;if(!(z in m.sizes))m.sizes[z]=0;x.review=false;take(x);n++}});
+  save();render();toast(`${n} order${n>1?'s':''} linked to ${m.name}`);
+}
+function relinkAll(){let n=0;S.ships.forEach(sh=>{if(!sh.modelId&&!sh.legacy&&sh.product&&sh.cat!=='received'&&linkLine(sh))n++});return n}
 /* ----- one E-com parcel -> order lines ----- */
 function upsertParcel(raw,legacy,res){
   const p=readParcel(raw),cat=p.cat||mapZR(p.state),auto=S.settings.autoImport!==false;
@@ -772,7 +792,7 @@ function upsertParcel(raw,legacy,res){
       if(cat==='delivered'&&!legacy)(res.delivered=res.delivered||[]).push(sh);
       if(cat==='returned')res.returned++;
     }else{
-      if(pr.name&&!sh.product){sh.product=pr.name;sh.productSize=pr.size;sh.unitPrice=pr.price;sh.qty=pr.qty}
+      if(pr.name&&!sh.product){sh.product=pr.name;sh.productSize=pr.size;sh.unitPrice=pr.price;sh.qty=pr.qty;linkLine(sh,res)}
       if(p.note)sh.note=p.note;if(!sh.exManual){sh.exchange=!!p.exch||!!sh.exManualOn;if(p.exch){sh.exchangeOf=p.swapRef||sh.exchangeOf;if(i===0&&p.back.length)sh.backRaw=p.back}}
       if(!sh.swapManual)sh.swap=(p.swap&&!sh.exchange)||!!sh.swapFrom;if(p.swapRef&&!sh.exchange)sh.swapRef=p.swapRef;
       Object.assign(sh,{customer:p.customer||sh.customer,phone:p.phone||sh.phone,city:p.city||sh.city,amount:p.amount||sh.amount,zrId:p.zrId||sh.zrId});
@@ -782,6 +802,8 @@ function upsertParcel(raw,legacy,res){
         if(cat==='returned'&&was!=='returned')res.returned++;
         if(cat==='toReturn'&&!RET(was)&&was!=='received'&&was!=='swapped')(res.cancelled=res.cancelled||[]).push(sh);
         if(cat==='delivered'&&was!=='delivered')(res.delivered=res.delivered||[]).push(sh);
+        // cancelled before it ever left the shop: the pair is still on your shelf
+        if(RET(cat)&&(was==='pending'||was==='ready')&&!sh.dispatched&&sh.stockTaken&&!sh.legacy){receiveBack(sh);sh.history.push({at:Date.now(),cat:'received',note:'Cancelled before shipping: pair kept in stock'})}
       }
       if(!sh.stockTaken&&(sh.cat==='out'||sh.cat==='delivered'))take(sh);   // shipped without a Dispatch scan
       if(!sh.modelId&&auto&&!sh.legacy&&!sh.review&&sh.product&&sh.cat!=='received'){const g=ensureProduct(sh.product,sh.unitPrice,sh.productSize);if(g.created)res.products++;sh.modelId=g.modelId;sh.size=g.size;take(sh)}
@@ -828,7 +850,7 @@ async function ecomFetch(first,res,full){
     res.exch=(res.exch||0)+resolveExchanges();res.swaps=(res.swaps||0)+autoLinkSwaps();
     if(!ecomMore(d,page,items))break;
   }
-  detailNote='';
+  detailNote='';res.linked=(res.linked||0)+relinkAll();
   if(full)S.settings.lastFullSync=Date.now();
 }
 let syncing=false;
@@ -1141,7 +1163,7 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync=newSync();S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
-const APP_VERSION='21.0';
+const APP_VERSION='21.3';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -1476,7 +1498,7 @@ const BRANDS=[['Nike',/\b(nike|air ?force|af ?1|air ?max|airmax|jordan|dunk|tn\b
   ['Timberland',/\btimberland/i],['Balenciaga',/\b(balenciaga|triple ?s)/i],['Louis Vuitton',/\b(louis ?vuitton|lv trainer)/i],['Alexander McQueen',/\bmc ?queen/i],['Dior',/\bdior\b/i]];
 function guessBrand(name){for(const[b,re]of BRANDS)if(re.test(name||''))return b;return''}
 const ORD=m=>m.order??1e9;
-const sortedModels=()=>S.models.slice().sort((a,b)=>ORD(a)-ORD(b)||(a.brand||'~').localeCompare(b.brand||'~')||a.name.localeCompare(b.name));
+const sortedModels=()=>S.models.slice().sort((a,b)=>ORD(a)-ORD(b)||String(a.brand||'~').localeCompare(String(b.brand||'~'))||String(a.name||'').localeCompare(String(b.name||'')));
 function brandOrder(){const seen=[];sortedModels().forEach(m=>{const b=m.brand||'';if(!seen.includes(b))seen.push(b)});return seen.filter(Boolean).concat(seen.includes('')?['']:[])}
 const brandList=()=>brandOrder().filter(Boolean);
 const pairsOf=ms=>ms.reduce((a,m)=>a+Object.values(m.sizes).reduce((x,v)=>x+Math.max(0,v),0),0);
@@ -1950,7 +1972,21 @@ let retMode='returns',tab='home',q='',oq='',orderFilter='all',retFilter='returne
 
 const FAB_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',FAB_SCAN='<svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h3v3H8zM13 13h3v3h-3zM13 9h3M8 15h3"/></svg>';
 render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing E-com'):(ls?'<span class="dot"></span>E-com '+ago(ls):''))+cloudBadge()};
+function fixModels(){ // a model that came back half-synced (no name, no sizes…) must never break a screen
+  let changed=false;
+  if(S.models.some(m=>!m||typeof m!=='object')){S.models=S.models.filter(m=>m&&typeof m==='object');changed=true}
+  S.models.forEach(m=>{
+    if(!m.id){m.id=uid();changed=true}
+    if(!isMap(m.sizes)){m.sizes={};changed=true}
+    for(const k in m.sizes){const v=m.sizes[k];if(typeof v!=='number'||!isFinite(v)){m.sizes[k]=parseInt(v)||0;changed=true}}
+    if(typeof m.name!=='string'||!m.name.trim()){m.name=m.name!=null&&String(m.name).trim()?String(m.name):'Model without name';changed=true}
+    for(const f of['brand','ref','color','keywords','price'])if(m[f]!=null&&typeof m[f]!=='string'&&typeof m[f]!=='number'){delete m[f];changed=true}else if(typeof m[f]==='number'&&f!=='price'){m[f]=String(m[f]);changed=true}
+    if(m.photo!=null&&typeof m.photo!=='string'){m.photo='';changed=true}
+  });
+  if(changed){_mIdx=new Map();save()}
+}
 function render(){
+  try{fixModels()}catch(_){}
   const W=isWorker();document.body.classList.toggle('worker',W);document.body.classList.toggle('wlim',W&&!can('orders')&&!can('dashboard'));if(!tabOk(tab))tab='stock';
   if(W&&tab==='home'&&!can('dashboard'))homeMode='charges';if(W&&tab==='home'&&!can('charges'))homeMode='overview';
   document.querySelectorAll('nav button').forEach(b=>b.style.display=tabOk(b.dataset.tab)?'':'none');
@@ -1970,7 +2006,10 @@ function render(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   const fabOn=tab==='stock'?can('models'):tab==='orders'?!W:tab==='returns'?retMode==='returns':tab==='dispatch';
   $('#fab').style.display=fabOn?'':'none';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'||tab==='dispatch'?FAB_SCAN:FAB_PLUS;
-  $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='dispatch'?vDispatch():tab==='returns'?vReturns():vSettings();
+  let html;try{html=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='dispatch'?vDispatch():tab==='returns'?vReturns():vSettings()}
+  catch(e){console.error(e);try{localStorage.setItem('ud-lasterr',tab+': '+(e.stack||e.message))}catch(_){}
+    html=`<div class="box" style="color:var(--bad)"><b>This screen could not be shown.</b><br>${esc(e.message)}<br><br>Send a screenshot of this message so it can be fixed.</div>`}
+  $('#view').innerHTML=html;
   if(tab==='stock'){const i=$('#q');if(i){i.value=q;i.oninput=e=>{q=e.target.value;$('#mlist').innerHTML=modelCards()}}}
   if(tab==='settings'&&cloud.user&&(!cloudCheck||Date.now()-cloudCheck.at>30000))setTimeout(checkCloud,50);
   if(tab==='orders'){const i=$('#oq');if(i){i.value=oq;i.oninput=e=>{oq=e.target.value;listLimit=60;$('#olist').innerHTML=orderList()}}}
@@ -2066,7 +2105,8 @@ function shipCard(s){
     ${s.swapFrom?`<span class="swaptag">Swap · pair from ${esc(s.swapFrom)}</span>`:s.swappedTo?`<span class="swaptag">Swapped · pair sent to ${esc(s.swappedTo)}</span>`:s.swap?'<span class="swaptag">Swap</span>':''}
     ${s.zrState||s.note?`<div class="zrs">${s.zrState?`E-com status: <b>${esc(prettyState(s.zrState))}</b>`:''}${s.note?`<span class="note">Note: ${esc(s.note)}</span>`:''}${s.cancelReason?`<span class="why">Cancel reason: <b>${esc(s.cancelReason)}</b></span>`:''}</div>`:''}
     ${s.dispatched?`<span class="dtag">✓ Dispatched${s.dispatchedBy?' by '+esc(s.dispatchedBy):''}</span>`:''}
-    ${!m&&s.cat!=='received'?`<div class="warnline">Not linked to a model yet, so stock isn't updated.</div>`:''}
+    ${!m&&s.cat!=='received'?(()=>{const pp=s.product?parseProduct(s.product,s.productSize):null,ex=pp&&S.models.find(x=>norm(x.name)===norm(pp.name));
+      return`<div class="warnline">Not linked to a model yet, so stock isn't updated.</div>${pp&&pp.size!=='One size'&&!isWorker()?`<button class="btn sm acc" style="margin-top:8px" onclick="event.stopPropagation();quickLink('${s.id}')">${ex?'Link to':'Add to stock:'} ${esc(pp.name)} · ${esc(pp.size)}</button>`:''}`})():''}
     <div class="acts">${acts}</div></div>`;
 }
 function act(id,a){
@@ -2088,7 +2128,7 @@ function vSettings(){
     <label>Relay address (leave empty if the app is hosted on Vercel)</label><input id="sProxy" value="${esc(s.proxyUrl)}" placeholder="https://your-app.vercel.app">
     <label class="tog"><input type="checkbox" id="sAuto" ${s.autoSync?'checked':''}> Check ${CN()} for new orders automatically (every ${isEcom()?'2 minutes':'minute'} while the app is open)</label>
     <div class="grid3"><div><label>Per return (DA)</label><input id="sRF" inputmode="numeric" value="${s.returnFee??200}"></div><div><label>Per exchange (DA)</label><input id="sXF" inputmode="numeric" value="${s.exchangeFee??200}"></div><div><label>Per swap (DA)</label><input id="sSF" inputmode="numeric" value="${s.swapFee??100}"></div></div>
-    <label class="tog"><input type="checkbox" id="sDisp" ${s.stockOnDispatch!==false?'checked':''}> Take a pair out of stock when its order is scanned in <b>Dispatch</b> (or when E-com marks it shipped, if nobody scanned it)</label>
+    <label class="tog"><input type="checkbox" id="sDisp" ${s.stockOnDispatch===true?'checked':''}> Wait for the <b>Dispatch</b> scan before taking the pair out of stock (off: the pair leaves stock as soon as the order arrives) </label>
     <label class="tog"><input type="checkbox" id="sImp" ${s.autoImport!==false?'checked':''}> Add products from new E-com orders to stock automatically (at 0 pairs)</label>
     <div class="row" style="margin-top:12px"><button class="btn acc" onclick="saveSettings(true)">Save &amp; test</button><button class="btn ghost" onclick="saveSettings(false)">Save</button></div>
     <div id="testOut"></div>
@@ -2110,7 +2150,7 @@ function vSettings(){
   </div>
   <div class="card" style="margin-top:12px">
     <div class="sect">How stock is counted</div>
-    <div class="hint" style="margin-bottom:0">• A new E-com order is added to Orders and to <b>Dispatch</b>. The pair leaves stock when you scan the order in Dispatch (if nobody scans it, when E-com marks it shipped).<br>• Delivered: it stays sold.<br>• Cancelled / returned: it goes to <b>Returns</b>. When the pair is physically back, scan it there and it is added to stock again.<br>• The size is read from the PT code in the product (e.g. “Air Force 1 PT42”).</div>
+    <div class="hint" style="margin-bottom:0">• A new E-com order is added to Orders and to <b>Dispatch</b>. The pair leaves stock as soon as the order arrives in the app (if nobody scans it, when E-com marks it shipped).<br>• Delivered: it stays sold.<br>• Cancelled / returned: it goes to <b>Returns</b>. When the pair is physically back, scan it there and it is added to stock again.<br>• The size is read from the PT code in the product (e.g. “Air Force 1 PT42”).</div>
   </div>`;
 }
 async function saveSettings(test){
@@ -2259,6 +2299,8 @@ function saveShip(id){
   const s=S.ships.find(x=>x.id===id);const mid=$('#lkM').value,size=$('#lkS').value,qty=Math.max(1,parseInt($('#lkQ').value)||1),cat=$('#lkC').value;
   if(mid&&!size)return toast('Add sizes to this model first');
   if(s.stockTaken)giveBack(s);
+  if(mid&&mid!==s.modelId&&s.product){const m=model(mid),pn=parseProduct(s.product).name,k=String(m&&m.keywords||'');
+    if(m&&pn&&!norm(pn).includes(norm(m.name))&&!k.split(',').map(norm).includes(norm(pn)))m.keywords=(k?k+', ':'')+pn.toLowerCase();}
   s.modelId=mid;s.size=size;s.qty=qty;
   const ex=$('#lkEx').checked;if(ex!==!!s.exchange){S.ships.filter(x=>x.tracking&&x.tracking===s.tracking||x.id===s.id).forEach(x=>{x.exchange=ex;x.exManual=true;x.exManualOn=ex;if(ex){x.swap=false;x.swapManual=true}});if(ex)resolveExchanges()}
   const sw=$('#lkSw').checked&&!ex;if(sw!==!!s.swap){S.ships.filter(x=>x.tracking&&x.tracking===s.tracking||x.id===s.id).forEach(x=>{x.swap=sw;x.swapManual=true})}
@@ -2401,7 +2443,7 @@ function vDispatch(){
   const today=byTracking(S.ships.filter(s=>s.dispatched&&s.dispatched>=day.getTime())).sort((a,b)=>b[0].dispatched-a[0].dispatched);
   const pairs=L=>L.reduce((a,g)=>a+g.reduce((x,s)=>x+(s.qty||1),0),0);
   return`<button class="btn acc scanbig" onclick="openScanner('dispatch')">${FAB_SCAN} Scan an order to dispatch</button>
-    <div class="hint" style="margin:10px 2px 14px">Scan the QR code on the E-com label when you hand the parcel to the courier. The pair leaves your stock.</div>
+    <div class="hint" style="margin:10px 2px 14px">Scan the QR code on the E-com label when you hand the parcel to the courier, to keep track of what has left. The pair was already taken from stock when the order arrived.</div>
     <div class="sect" style="margin:6px 2px 8px">To dispatch <span style="color:var(--mute);font-weight:600">${wait.length} order${wait.length===1?'':'s'} · ${pairs(wait)} pair${pairs(wait)===1?'':'s'}</span></div>
     <div class="list">${wait.length?wait.slice(0,80).map(g=>dispCard(g,false)).join(''):'<div class="card"><div class="hint" style="margin:0">Nothing waiting. New E-com orders show up here.</div></div>'}</div>
     <div class="sect" style="margin:18px 2px 8px">Dispatched today <span style="color:var(--mute);font-weight:600">${pairs(today)} pair${pairs(today)===1?'':'s'}</span></div>
@@ -2473,6 +2515,10 @@ if(!window.__RESCUE)(async()=>{
     });
     S.settings.swapV=2;save();if(undone)console.log('swaps undone',undone);
   }
+  if((S.settings.stockV||0)<2){S.settings.stockV=2;S.settings.stockOnDispatch=false;
+    S.sync.settingsDirty=true; // orders already waiting leave stock when scanned in Dispatch or shipped by E-com (taking them here on every phone could count them twice)
+    save()}
+  try{if(!isWorker()&&relinkAll())save()}catch(_){}
   if(!S.settings.zrGone){ // E-com Delivery removed: erase its account details and its orders (stock counts stay as they are)
     ZR_GONE.forEach(k=>delete S.settings[k]);S.settings.provider='ecom';
     if(!isWorker()){const gone=new Set(S.ships.filter(x=>x.source==='zr').map(x=>x.tracking));
