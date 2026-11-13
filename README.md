@@ -1,20 +1,20 @@
 # Urban Drip
 
-Urban Drip phone app to manage shoe stock (models, sizes, quantities) and track pairs shipped with ZR Express.
+Urban Drip phone app to manage shoe stock (models, sizes, quantities) and track pairs shipped with E-com Delivery.
 
 ## Put it online (free, ~5 minutes)
 1. Create a new GitHub repo (e.g. `shoe-stock`) and upload all these files, keeping the `api` folder.
 2. Go to vercel.com → Add New → Project → import that repo → Deploy (no settings to change).
 3. Open the Vercel link on your phone → browser menu → "Add to Home screen". It now opens like an app.
 
-It must be on Vercel (not GitHub Pages) because `api/zr.js` is the small relay that lets the phone talk to ZR Express.
+It must be on Vercel (not GitHub Pages) because `api/zr.js` is the small relay that lets the phone talk to E-com Delivery.
 
-## Connect ZR Express
-In your ZR Express dashboard (zrexpress.app) open the API section, create an API key and copy your Tenant ID.
-In the app: Settings → paste both → "Save & test".
+## Connect E-com Delivery
+In your E-com Delivery account open the API page and copy the KEY and the Token.
+In the app: Settings → paste both → "Save & test". (ZR Express was removed in version 20.)
 
 ## Tips
-- Name your ZR products with the model and size (e.g. "Air Force 1 42"), or add keywords to each model, so orders link automatically.
+- Name your E-com products with the model and size (e.g. "Air Force 1 42"), or add keywords to each model, so orders link automatically.
 - Data stays on the phone. Use Settings → Export backup from time to time.
 
 ## Online backup & sync (free Firebase, ~10 minutes, once)
@@ -43,43 +43,36 @@ service cloud.firestore {
 The cloud icon at the top right shows the state: green tick = everything backed up, amber = saving, red = problem (details in Settings).
 The app keeps working offline; changes upload when the connection comes back.
 Each phone downloads everything once, then only what changed, which keeps you well inside Firebase's free limits (50,000 reads and 20,000 writes per day).
-Your ZR key, fees and push keys are shared between phones through Firebase, so a new phone only needs to sign in.
+Your E-com key, fees and push keys are shared between phones through Firebase, so a new phone only needs to sign in.
 If two phones edit the same model at the exact same moment, the last save wins.
 
 ## Orders & returns
-- **Orders** lists every ZR Express order with its exact ZR status (Not shipped yet, Ready to ship, Shipped, Delivered, Returning, Returned). While the app is open it checks ZR every minute; new orders get a blue outline and a badge.
-- Products from your ZR orders: the first fetch opens a review screen listing each product with its model name and size, so you can fix or untick lines before adding them to Stock at 0 pairs (Settings → "Review products from my ZR orders" opens it again). Delivery fees and remarks are ignored. Products in later orders are added automatically. A negative size count means pairs were ordered before you entered stock for it.
-- **Returns** lists parcels ZR has returned or is sending back. Tap **Scan a returned parcel**, point the camera at the QR code on the ZR label, and confirm: the pair goes back into stock. You can also type the tracking number.
+- **Orders** lists every E-com Delivery order with its exact E-com status (Not shipped yet, Ready to ship, Shipped, Delivered, Returning, Returned). While the app is open it checks E-com every minute; new orders get a blue outline and a badge.
+- Products from your E-com orders: the first fetch opens a review screen listing each product with its model name and size, so you can fix or untick lines before adding them to Stock at 0 pairs (Settings → "Review products from my E-com orders" opens it again). Delivery fees and remarks are ignored. Products in later orders are added automatically. A negative size count means pairs were ordered before you entered stock for it.
+- **Returns** lists parcels E-com has returned or is sending back. Tap **Scan a returned parcel**, point the camera at the QR code on the E-com label, and confirm: the pair goes back into stock. You can also type the tracking number.
 
 ## Dashboard
-First screen of the app. For Today / 7 days / This month / All time (by order date), from your ZR orders:
+First screen of the app. For Today / 7 days / This month / All time (by order date), from your E-com orders:
 - Total earnings = amount of delivered orders − 200 DA per return − 100 DA per swap (fees editable in Settings).
 - Pairs in stock, orders, returns, swaps, delivery success rate, and best-selling models (pairs delivered; returned pairs don't count).
-- Swaps are detected from ZR's exchange flag or a note mentioning "échange"/"swap"; you can also tick "This order is a swap" in an order's Details.
+- Swaps are detected from E-com's exchange flag or a note mentioning "échange"/"swap"; you can also tick "This order is a swap" in an order's Details.
 
 ## Swaps
-Returns tab → **Swaps**. A swap is a returned pair that ZR sends to a new client instead of back to you.
-- Found automatically when ZR links the new order to the returned parcel, or when a note mentions it.
-- **To confirm**: a new order for the same model and size as a returned pair still at ZR. Tap Confirm swap or Not a swap.
-- **Pairs waiting at ZR**: returned pairs not back yet. Tap "Sent to another client" to choose the order that got it.
+Returns tab → **Swaps**. A swap is a returned pair that E-com sends to a new client instead of back to you.
+- Found automatically when E-com links the new order to the returned parcel, or when a note mentions it.
+- **To confirm**: a new order for the same model and size as a returned pair still at E-com. Tap Confirm swap or Not a swap.
+- **Pairs waiting at E-com**: returned pairs not back yet. Tap "Sent to another client" to choose the order that got it.
 - Stock: a swapped pair never comes back to stock, and the new order doesn't take a pair from your shelf. Undo puts everything back.
 
 ## Cancellation alerts
-- While the app is open it checks ZR every minute. When an order is cancelled, it reads the reason from the order's ZR history, shows a phone notification ("Order cancelled by Amine — Reason: …") and lists it at the top of the Dashboard. Turn on in Settings → Cancellation alerts.
-- **With the app closed** (one-time setup, Settings → Cancellation alerts → Also when the app is closed):
-  1. Create push keys in the app.
-  2. Vercel → your project → Settings → Environment Variables: add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ZR_API_KEY`, `ZR_TENANT` (copy buttons in the app), then Redeploy.
-  3. Check setup, then Create this phone's link.
-  4. ZR Express dashboard → Webhooks → Add endpoint: paste the link, select parcel status events. Optional: add the endpoint's signing secret (whsec_…) to Vercel as `ZR_WEBHOOK_SECRET`.
-  5. Send a test notification.
-- iPhone: push works only when the app was added to the home screen (iOS 16.4+) and opened from that icon.
-- Never upload your keys to GitHub: they only go into Vercel's Environment Variables.
+- While the app is open it checks E-com every 2 minutes. When an order is cancelled it shows a phone notification with the reason, and lists it at the top of the Dashboard.
+- iPhone: notifications work only when the app was added to the home screen (iOS 16.4+) and opened from that icon.
 
 ## Exchanges (échange)
-Returns tab → **Exchanges**. A client changes the size: ZR delivers the new pair and brings the old pair back.
-- Found automatically from ZR's exchange marking (or a note with "échange"/"exchange"). You can also tick "This order is an exchange" in an order's Details.
+Returns tab → **Exchanges**. A client changes the size: E-com delivers the new pair and brings the old pair back.
+- Found automatically from E-com's exchange marking (or a note with "échange"/"exchange"). You can also tick "This order is an exchange" in an order's Details.
 - The new pair is taken from stock. The old pair comes back to stock when you tap **Old pair back in stock** or scan the parcel's label (the new or the old order's label both work).
-- The old pair is read from ZR (returned products, or the original order). If ZR doesn't say, choose the model and size on the card.
+- The old pair is read from E-com (returned products, or the original order). If E-com doesn't say, choose the model and size on the card.
 - Dashboard: each exchange counts −200 DA (editable in Settings). Exchange parcels are not counted as new orders or best sellers.
 
 ## Charges (ads)
@@ -87,12 +80,14 @@ Dashboard → **Charges**. Add each ad payment in euros with the sponsored model
 Per model: total paid (€ and DA), pairs sold (delivered, same period) and ad cost per pair sold. The total in DA is subtracted from earnings on the Overview. Charges and rates sync between devices.
 
 ## Delivered alerts & light/dark mode
-- Settings → Notifications: "Notify me when an order is delivered" and "...cancels an order". With the app closed, the phone link (Also when the app is closed) carries these choices; after changing them, copy the new link into ZR.
+- Settings → Notifications: "Notify me when an order is delivered" and "...cancels an order". With the app closed, the phone link (Also when the app is closed) carries these choices; after changing them, copy the new link into E-com.
 - The sun/moon button at the top switches Auto (follows the phone) → Light → Dark. Also in Settings → Appearance. Saved per device.
 
 ## Admin & workers
 - You (the account that owns the data) are the **admin**: you see everything.
-- Settings → **Team**: add a worker by email. On the worker's phone: Settings → Create account (or Sign in) with that email. A worker only sees **Stock** (view and update pair counts; no prices, no deleting models, no orders, money, charges or settings).
+- Settings → **Team**: add a worker by email. On the worker's phone: Settings → Create account (or Sign in) with that email.
+- Under each worker, tick what they may do: change pair counts, add/edit models, Dispatch, Returns, see all orders, Dashboard, Charges. The worker's app changes by itself within seconds. Workers can never delete models or orders, or open Settings.
+- **One-time step (version 20):** Settings → Team → **Copy rules**, then Firebase console → Firestore Database → Rules → replace everything → **Publish**. Until then workers only see Stock.
 - Remove a worker in Settings → Team: access stops immediately.
 
 ## Brands
@@ -112,5 +107,11 @@ Open your app address with `?rescue` at the end (for example https://your-app.ve
 Settings → Delivery company → **E-com Delivery**: paste the **KEY** and **Token** from your E-com account's API page, then **Save & test**.
 - Uses https://ecom-dz.com/api_v2 through the app's own relay (`api/ecom.js`, read-only: it can't create or delete parcels).
 - Checks the newest parcels every 2 minutes and everything every 30 minutes, staying under E-com's limits (50/min, 2000/h, 20000/day).
-- The first E-com import is history only (no stock taken, no notifications). Old ZR orders stay in the app.
+- The first E-com import is history only (no stock taken, no notifications). Old E-com orders stay in the app.
 - Statuses come from E-com's own "situations" list. Notifications for delivered/cancelled work while the app is open.
+
+## Dispatch (v20)
+- New **Dispatch** tab: scan the QR code on the E-com label when the parcel leaves. The pair is taken out of stock at that moment.
+- New E-com orders wait in **To dispatch**. If nobody scans an order, its pair leaves stock when E-com marks it shipped. An order cancelled before dispatch never touches the stock.
+- You can turn this off in Settings (then pairs leave stock as soon as the order arrives, like before).
+- Version 20 also removed ZR Express: its settings and its old orders are erased. Stock counts were not changed.

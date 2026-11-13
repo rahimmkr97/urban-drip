@@ -175,8 +175,12 @@ details summary{cursor:pointer}
 .chgl small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
 .chgl .amt{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hidden{display:none!important}
-body.worker nav button[data-tab=home],body.worker nav button[data-tab=orders],body.worker nav button[data-tab=returns],body.worker .strip div:not(:first-child),body.worker .themeb+*{display:none!important}
-body.worker .strip{grid-template-columns:1fr}
+body.wlim .strip div:not(:first-child),body.worker .themeb+*{display:none!important}
+body.wlim .strip{grid-template-columns:1fr}
+.wkr{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.dtag{display:inline-block;margin-top:8px;font-size:12px;font-weight:700;color:var(--ok)}
+.scanbig{width:100%;padding:20px;font-size:16px;display:flex;align-items:center;justify-content:center;gap:10px}
+.scanbig svg{width:24px;height:24px}
 .brandtabs{margin-top:10px}
 .searchw .arrb{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:var(--fill);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .searchw .arrb svg{position:static;transform:none;width:19px;height:19px;color:var(--ink)}
@@ -335,6 +339,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px}
   <button data-tab="home" class="on" aria-label="Dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lb">Dashboard</span><span class="badge" id="homeBadge" hidden></span></button>
   <button data-tab="stock" aria-label="Stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg><span class="lb">Stock</span></button>
   <button data-tab="orders" aria-label="Orders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l2 4v13a1 1 0 01-1 1H5a1 1 0 01-1-1V7z"/><path d="M4 7h16M9 11h6"/></svg><span class="lb">Orders</span><span class="badge" id="navBadge" hidden></span></button>
+  <button data-tab="dispatch" aria-label="Dispatch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg><span class="lb">Dispatch</span><span class="badge" id="dispBadge" hidden></span></button>
   <button data-tab="returns" aria-label="Returns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg><span class="lb">Returns</span><span class="badge" id="retBadge" hidden></span></button>
   <button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--card)"/><circle cx="15" cy="12" r="2" fill="var(--card)"/><circle cx="7" cy="18" r="2" fill="var(--card)"/></svg><span class="lb">Settings</span></button>
 </nav>
@@ -410,8 +415,10 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 /* ================= stock accounting ================= */
 // A shipment "takes" its pair(s) out of stock once it is linked to a model+size.
 // Cancelled/returned parcels stay out of stock until you tap "Received back".
+const waitsDispatch=sh=>S.settings.stockOnDispatch!==false&&isCourier(sh)&&!sh.dispatched&&(sh.cat==='pending'||sh.cat==='ready');
 function take(sh){
   if(sh.legacy||sh.swapFrom||sh.stockTaken||!sh.modelId||!sh.size||sh.cat==='received'||sh.cat==='swapped')return; // a swap order uses the returned pair, not your stock
+  if(waitsDispatch(sh))return;   // the pair leaves stock when the order is scanned in Dispatch
   const m=model(sh.modelId);if(!m)return;
   m.sizes[sh.size]=(m.sizes[sh.size]||0)-(sh.qty||1);sh.stockTaken=true;
 }
@@ -446,7 +453,7 @@ function mapZR(name){
   return'unknown';
 }
 /* ================= delivery company (E-com Delivery or ZR Express) ================= */
-const isEcom=()=>(S.settings.provider||'ecom')==='ecom';
+const isEcom=()=>true;   // ZR Express was removed in 20.0: E-com Delivery only
 const CN=()=>isEcom()?'E-com Delivery':'ZR Express', CS=()=>isEcom()?'E-com':'ZR';
 const courierReady=()=>isEcom()?!!(S.settings.ecomKey&&S.settings.ecomToken):!!(S.settings.apiKey&&S.settings.tenant);
 const isCourier=x=>x&&(x.source==='zr'||x.source==='ecom');
@@ -617,22 +624,26 @@ function guessMatch(text){
 // "Air Force 1 blanc 42" -> model "Air Force 1 blanc", size "42"
 // ZR rule: the size is the two digits right after the product name ("Air Force 1 42", "AF1-42", "AF1 (42)", "AF142")
 function trailingSize(t){
-  const m=String(t).match(/^(.*?)([\s\-_/,:#(]*)(?:taille|pointure|size|t|p)?\.?\s*\(?(\d{2}(?:[.,]5)?)\)?\s*$/i);
+  const m=String(t).match(/^(.*?)([\s\-_/,:#(]*)(?:(?<![a-z])(?:taille|pointure|size|pt|t|p))?\.?\s*\(?(\d{2}(?:[.,]5)?)\)?\s*$/i);
   if(!m||!m[1].trim())return null;
   const v=parseFloat(m[3].replace(',','.')),joined=!m[2]&&/\d$/.test(m[1]);
   if(joined?!(v>=35&&v<=47):!(v>=16&&v<=50))return null; // "New Balance 530" is a model number, not size 30
   return{name:m[1],size:m[3].replace(',','.')};
 }
+const PT_RE=/(?<![a-z])p\.?\s?t\.?\s*:?\s*(\d{2}(?:[.,]5)?)(?!\d)/i;   // E-com orders: PT = pointure, e.g. "Air Force 1 PT42"
 function parseProduct(name,explicit){
-  let m0,t=String(name||'').replace(/\s+/g,' ').trim(),size=String(explicit||'').trim().replace(',','.');
-  if(size){const r=new RegExp('(^|[\\s\\-_/,(:#])'+size.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=$|[\\s\\-_/,):])');t=t.replace(r,' ')}
+  let m0,pt,t=String(name||'').replace(/\s+/g,' ').trim(),size=String(explicit||'').trim().replace(',','.');
+  if(!size&&(pt=t.match(PT_RE))&&+pt[1].replace(',','.')>=16&&+pt[1].replace(',','.')<=50){size=pt[1].replace(',','.');t=t.slice(0,pt.index)+' '+t.slice(pt.index+pt[0].length)}
+  else if(size)t=t.replace(PT_RE,' ');
+  if(pt&&size){}
+  else if(size){const r=new RegExp('(^|[\\s\\-_/,(:#])'+size.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=$|[\\s\\-_/,):])');t=t.replace(r,' ')}
   else if((m0=trailingSize(t))){size=m0.size;t=m0.name}
   else{
     const re=/(?:^|[\s\-_/,(:#])(\d{2}(?:[.,]5)?)(?=$|[\s\-_/,):])/g;let m,last=null;
     while((m=re.exec(t))){const v=parseFloat(m[1].replace(',','.'));if(v>=16&&v<=50)last=m}
     if(last){size=last[1].replace(',','.');t=t.slice(0,last.index)+' '+t.slice(last.index+last[0].length)}
   }
-  t=t.replace(/\b(taille|pointure|size|sz|eu)\b\.?\s*:?/gi,' ').replace(/(^|\s)(t|p|n°|no)\.?(?=\s|$)/gi,' ').replace(/\(\s*\)/g,' ').replace(/\s+/g,' ').replace(/^[\s\-_/,:]+|[\s\-_/,:(]+$/g,'').trim();
+  t=t.replace(/\b(taille|pointure|size|sz|eu|pt)\b\.?\s*:?/gi,' ').replace(/(^|\s)(t|p|n°|no)\.?(?=\s|$)/gi,' ').replace(/\(\s*\)/g,' ').replace(/\s+/g,' ').replace(/^[\s\-_/,:]+|[\s\-_/,:(]+$/g,'').trim();
   return{name:t||String(name||'').trim()||'Unnamed product',size:size||'One size'};
 }
 function ensureProduct(name,price,explicit,forceName,forceSize){
@@ -682,13 +693,37 @@ function repairProducts(silent){
   if(!silent){save();closeSheet();toast('Reading your products from ZR again');S.settings.lastSync=0;sync(false)}
   return bad.length;
 }
+function ptFixList(){
+  return S.ships.filter(sh=>isCourier(sh)&&sh.product&&PT_RE.test(sh.product)&&sh.modelId&&sh.cat!=='received').filter(sh=>{
+    const m=model(sh.modelId),pp=parseProduct(sh.product,sh.productSize);
+    return!m||/\bpt\b/i.test(m.name)||String(sh.size)!==String(pp.size);
+  });
+}
+function fixPtSizes(){
+  const list=ptFixList();if(!list.length)return toast('Nothing to fix');
+  if(!confirm(`Re-read ${list.length} order line(s) using the PT size code? Pairs move to the right model and size.`))return;
+  let n=0;
+  list.forEach(sh=>{
+    const was=sh.stockTaken,old=model(sh.modelId),wrong=old&&old.fromZR&&!old.photo&&/\bpt\b/i.test(old.name);
+    if(was&&!wrong)giveBack(sh);else if(was)sh.stockTaken=false;   // a wrong "… PT" model never really held this pair
+    const pp=parseProduct(sh.product,sh.productSize);
+    let m=S.models.find(x=>norm(x.name)===norm(pp.name)&&!/\bpt\b/i.test(x.name));
+    if(!m){const e=ensureProduct(sh.product,sh.unitPrice,sh.productSize);m=model(e.modelId)}
+    if(!(pp.size in m.sizes))m.sizes[pp.size]=0;
+    sh.modelId=m.id;sh.size=pp.size;if(was)take(sh);n++;
+  });
+  // remove empty models that only existed because of the old reading ("… PT")
+  const used=new Set(S.ships.map(x=>x.modelId));
+  S.models=S.models.filter(m=>!(m.fromZR&&!m.photo&&/\bpt\b/i.test(m.name)&&!used.has(m.id)&&Object.values(m.sizes).every(v=>v===0)));
+  save();render();toast(`${n} order line(s) fixed`);
+}
 function confirmImport(){
   const todo=impGroups.filter(g=>g.todo.length);let made=0,linked=0;
   todo.forEach((g,i)=>{
     if(!$('#ic'+i).checked)return;
     const name=$('#in'+i).value.trim(),size=$('#is'+i).value.trim().replace(',','.')||'One size';if(!name)return;
     const e=ensureProduct(g.raw,g.price,null,name,size);if(e.created)made++;
-    g.todo.forEach(sh=>{sh.modelId=e.modelId;sh.size=e.size;sh.review=false;if(!sh.stockTaken)sh.legacy=true;linked++}); // orders from before your stock count: history only
+    g.todo.forEach(sh=>{sh.modelId=e.modelId;sh.size=e.size;sh.review=false;if(!sh.stockTaken&&(sh.legacy||!waitsDispatch(sh)))sh.legacy=true;linked++}); // orders from before your stock count: history only
   });
   save();closeSheet();go('stock');toast(`${made} model(s) added, ${linked} order(s) linked. Now enter your real stock counts.`);
 }
@@ -731,6 +766,7 @@ function upsertParcel(raw,legacy,res){
         if(cat==='toReturn'&&!RET(was)&&was!=='received'&&was!=='swapped')(res.cancelled=res.cancelled||[]).push(sh);
         if(cat==='delivered'&&was!=='delivered')(res.delivered=res.delivered||[]).push(sh);
       }
+      if(!sh.stockTaken&&(sh.cat==='out'||sh.cat==='delivered'))take(sh);   // shipped without a Dispatch scan
       if(!sh.modelId&&auto&&!sh.legacy&&!sh.review&&sh.product&&sh.cat!=='received'){const g=ensureProduct(sh.product,sh.unitPrice,sh.productSize);if(g.created)res.products++;sh.modelId=g.modelId;sh.size=g.size;take(sh)}
     }
   });
@@ -826,8 +862,19 @@ function hashStr(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i
 const ALL_COLS=['models','ships','charges'];
 const isWorker=()=>!!(S.cloud&&S.cloud.role==='worker'&&cloud.user!==null);
 const dataUid=()=>isWorker()&&S.cloud.owner?S.cloud.owner:(cloud.user&&cloud.user.uid);
-const syncCols=()=>isWorker()?['models']:ALL_COLS;
-const SYNCED_SETTINGS=['countFromEcom','provider','ecomKey','ecomToken','notifyDelivered','rates','apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','autoImport'];
+const PERMS=[['stockEdit','Change pair counts in Stock'],['models','Add and edit models (name, brand, sizes, photo)'],['dispatch','Dispatch: scan orders that leave'],['returns','Returns: scan parcels that come back'],['orders','See all orders'],['dashboard','Dashboard: sales and earnings'],['charges','Charges: ad spend']];
+const DEF_PERMS={stockEdit:true,models:true};          // what a worker could do before 20.0
+const permsOf=w=>(w&&w.perms)||DEF_PERMS;
+const can=p=>!isWorker()||!!permsOf(S.cloud)[p];      // the admin can do everything
+const seesOrders=()=>can('orders')||can('dispatch')||can('returns')||can('dashboard');
+const tabOk=t=>t==='stock'||t==='settings'||(t==='home'?can('dashboard')||can('charges'):t==='orders'?can('orders'):t==='dispatch'?can('dispatch'):t==='returns'?can('returns'):false);
+const syncCols=()=>isWorker()?['models'].concat(seesOrders()?['ships']:[],can('charges')||can('dashboard')?['charges']:[]):ALL_COLS;
+const writeCols=()=>isWorker()?['models'].concat(can('orders')||can('dispatch')||can('returns')?['ships']:[],can('charges')?['charges']:[]):ALL_COLS;
+function dropHiddenCols(){ // a worker lost access to orders/charges: forget the local copy
+  ALL_COLS.filter(c=>!syncCols().includes(c)).forEach(c=>{S[c]=[];const B=S.sync.base,P=S.sync.pending;Object.keys(B).forEach(k=>{if(k.startsWith(c+'|'))delete B[k]});Object.keys(P).forEach(k=>{if(k.startsWith(c+'|'))delete P[k]});if(S.sync.full)delete S.sync.full[c];if(S.sync.since)delete S.sync.since[c]});
+}
+const SYNCED_SETTINGS=['countFromEcom','ecomKey','ecomToken','notifyDelivered','rates','proxyUrl','returnFee','swapFee','exchangeFee','notifyCancel','autoImport','stockOnDispatch','rulesV'];
+const ZR_GONE=['apiKey','tenant','provider','mode','countFrom','vapid']; // old ZR settings, erased online too
 const isEmpty=v=>v===undefined||v===null||v==='';
 function touchSettings(){S.settings._ts=Date.now();S.sync.settingsDirty=true;setTimeout(syncSettingsNow,0)}
 /* sync engine v2: every device keeps the version it last agreed on with the cloud ("base").
@@ -895,7 +942,16 @@ function startSync(){
     const q=since[col]?F.query(ref,F.where('_srv','>',F.Timestamp.fromMillis(since[col]-(window.SYNC_MARGIN??120000)))):ref;
     unsub.push(F.onSnapshot(q,snap=>applyRemote(col,snap),onErr));
   }
-  if(!isWorker())unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
+  if(isWorker()){ // the admin can change this worker's permissions at any time
+    const me=String(cloud.user.email||'').toLowerCase();
+    unsub.push(F.onSnapshot(F.doc(db,'users',uid,'members',me),d=>{
+      const p=d.exists()?(d.data().perms||null):null;if(JSON.stringify(p)===JSON.stringify(S.cloud.perms||null))return;
+      const before=syncCols().join();S.cloud.perms=p;save();
+      if(syncCols().join()!==before){dropHiddenCols();save();startSync()}
+      render();
+    },()=>{}));
+  }
+  if(!isWorker()||seesOrders())unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
     const r=d.exists()?d.data():null;
     if(!r){S.sync.settingsDirty=true;S.settings._ts=S.settings._ts||Date.now();syncSettingsNow();return}
     // merge field by field: a filled value is never replaced by an empty one
@@ -909,7 +965,7 @@ function startSync(){
     if(newer)S.settings._ts=r._ts;
     if(needPush){S.sync.settingsDirty=true;syncSettingsNow()}
     if(changed){save();render();if(courierReady()&&!S.settings.lastSync)autoSync(true)}
-  },onErr));
+  },isWorker()?()=>{}:onErr));
   pushChanges();
 }
 const inflight=new Set(),deferred={};
@@ -955,6 +1011,7 @@ function applyRemote(col,snap){
 async function pushSettings(){
   const{F,db}=fb,uid=dataUid(),st=S.settings,doc={_ts:st._ts||Date.now()};
   SYNCED_SETTINGS.forEach(k=>{if(!isEmpty(st[k]))doc[k]=JSON.parse(JSON.stringify(st[k]))}); // empty values are never uploaded
+  ZR_GONE.forEach(k=>doc[k]=F.deleteField());
   S.sync.settingsDirty=false;
   await F.setDoc(F.doc(db,'users',uid,'meta','settings'),doc,{merge:true});
   cloud.settingsUp=Date.now();
@@ -969,7 +1026,7 @@ async function syncSettingsNow(){
 const cleanDoc=r=>{const o=JSON.parse(JSON.stringify(r));delete o._srv;return o};
 async function pushChanges(){
   if(!fb||!cloud.user||pushing)return;
-  const P=S.sync.pending;if(isWorker())Object.keys(P).forEach(k=>{if(!k.startsWith('models|'))delete P[k]});const keys=Object.keys(P);
+  const P=S.sync.pending;if(isWorker()){const wc=writeCols();Object.keys(P).forEach(k=>{if(!wc.includes(k.split('|')[0]))delete P[k]})}const keys=Object.keys(P);
   if(!keys.length&&!S.sync.settingsDirty){cloud.state='ok';updateBadge();return}
   pushing=true;cloud.state='syncing';updateBadge();
   const{F,db}=fb,uid=dataUid();let bad=0,firstErr='';
@@ -1063,7 +1120,7 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync=newSync();S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
-const APP_VERSION='19.1';
+const APP_VERSION='20.0';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -1192,26 +1249,14 @@ function notifCard(){
     ${perm==='granted'?'<div class="box" style="color:var(--ok);font-weight:650">Notifications are on for this phone.</div>':perm==='denied'?'<div class="box" style="color:var(--bad)">Notifications are blocked. Allow them for this app in your phone’s settings.</div>':perm==='unsupported'?'<div class="box">This browser can’t show notifications. On iPhone, add the app to the home screen first.</div>':'<button class="btn acc" style="width:100%" onclick="Notification.requestPermission().then(render)">Turn on notifications</button>'}
     <label class="tog"><input type="checkbox" ${s.notifyDelivered!==false?'checked':''} onchange="S.settings.notifyDelivered=this.checked;touchSettings();save();linkFlagsChanged()"> Notify me when an order is delivered</label>
     <label class="tog"><input type="checkbox" ${s.notifyCancel!==false?'checked':''} onchange="S.settings.notifyCancel=this.checked;touchSettings();save();linkFlagsChanged()"> Notify me when a client cancels an order</label>
-    <details style="margin-top:12px" ${v&&!s.hookUrl?'open':''}><summary class="sect" style="font-size:15px">Also when the app is closed</summary>
-      ${isEcom()?`<div class="box">With E-com Delivery, notifications arrive while the app is open (it checks every 2 minutes). Alerts with the app closed need E-com to send status updates to your site (a “webhook”); ask them at Contact@toncolis.com whether they offer it, and I can connect it.</div>`:''}
-      <div class="hint ${isEcom()?'hidden':''}">While the app is open it checks ZR every minute. To be notified with the app closed, ZR must tell your Vercel site directly. One-time setup:</div>
-      <div class="stepn"><b>1</b> ${v?'Your push keys are ready.':'<button class="btn sm acc" onclick="makeKeys()">Create push keys</button>'}</div>
-      ${v?`<div class="stepn"><b>2</b> In Vercel, open your project → Settings → Environment Variables, add these four, then Redeploy:</div>
-        <div class="envs">${envRow('VAPID_PUBLIC_KEY',v.pub)}${envRow('VAPID_PRIVATE_KEY',v.priv,true)}${s.apiKey?envRow('ZR_API_KEY',s.apiKey,true):''}${s.tenant?envRow('ZR_TENANT',s.tenant):''}</div>
-        <div class="stepn"><b>3</b> <button class="btn sm ghost" onclick="checkPush()">Check setup</button></div>
-        <div class="stepn"><b>4</b> ${s.hookUrl?'This phone’s link:':'<button class="btn sm acc" onclick="phoneLink()">Create this phone’s link</button>'}</div>
-        ${s.hookUrl?`<div class="envr"><code style="flex:1">${esc(s.hookUrl.slice(0,56))}…</code><button class="btn sm ghost" onclick="copyTxt(S.settings.hookUrl,this)">Copy</button></div>
-        <div class="stepn"><b>5</b> In your ZR Express dashboard, open Webhooks → Add endpoint, paste this link and select the parcel status events. Optional: copy the endpoint’s signing secret (whsec_…) into Vercel as <code>ZR_WEBHOOK_SECRET</code>.</div>
-        <div class="stepn"><b>6</b> <button class="btn sm ghost" onclick="testPush()">Send a test notification</button></div>`:''}`:''}
-      <div id="pushOut" class="box" style="margin-top:10px;font-size:13.5px">${v?'Each phone that should get alerts creates its own link (step 4) and adds it at ZR.':'Start with step 1.'}</div>
-    </details>
+    <div class="hint" style="margin:10px 0 0">Alerts arrive while the app is open or in the background (it checks E-com every 2 minutes).</div>
   </div>`;
 }
 function alertsCard(){
   const A=(S.alerts||[]).slice(0,5);if(!A.length)return'';const unread=(S.alerts||[]).filter(a=>!a.read).length;
   return`<div class="card alerts"><div class="bhead">Cancelled orders${unread?` <span class="cnt" style="color:var(--bad)">${unread} new</span>`:''}</div>
     ${A.map(a=>`<button class="al${a.read?'':' unread'}" onclick="openAlert('${a.id}')"><span class="ald"></span><span style="flex:1;min-width:0"><b>${esc(a.customer||a.tracking)}</b> <span class="alt">${ago(a.at)}</span>
-      <span class="alw">${esc(a.what||a.tracking)}</span><span class="alr">Reason: ${esc(a.reason||'not given on ZR')}</span></span></button>`).join('')}
+      <span class="alw">${esc(a.what||a.tracking)}</span><span class="alr">Reason: ${esc(a.reason||'not given')}</span></span></button>`).join('')}
     ${unread?`<button class="btn sm ghost" style="margin:6px 0 4px" onclick="(S.alerts||[]).forEach(a=>a.read=true);save();render()">Mark all as read</button>`:''}</div>`;
 }
 function openAlert(id){const a=(S.alerts||[]).find(x=>x.id===id);if(!a)return;a.read=true;save();const sh=S.ships.find(x=>x.tracking===a.tracking);if(sh)openShip(sh.id);else render()}
@@ -1294,17 +1339,20 @@ async function resolveRole(u){
         S.ships=[];S.charges=[];S.alerts=[];S.models=[];S.sync=newSync();S.settings=Object.assign({},S.settings,{apiKey:'',tenant:'',autoSync:false,lastSync:0});
       }
       S.cloud.role='worker';S.cloud.owner=w.owner;S.cloud.storeName=w.storeName||'';
+      try{const md=await F.getDoc(F.doc(db,'users',w.owner,'members',email));S.cloud.perms=md.exists()?(md.data().perms||null):null;dropHiddenCols()}catch(_){ /* rules not updated yet: stock only */ }
     }else{
       if(S.cloud.role==='worker'){S.models=[];S.sync=newSync()}
-      S.cloud.role='admin';S.cloud.owner='';
+      S.cloud.role='admin';S.cloud.owner='';S.cloud.perms=null;
     }
   }catch(e){ /* offline: keep the last known role */ }
-  save();if(isWorker()&&tab!=='stock'&&tab!=='settings')tab='stock';
+  save();if(!tabOk(tab))tab='stock';
 }
 async function loadTeam(){
   const{F,db}=fb,el=$('#teamList');if(!el)return;
   try{const q=await F.getDocs(F.collection(db,'users',cloud.user.uid,'members'));const list=[];q.forEach(d=>list.push(Object.assign({email:d.id},d.data())));
-    el.innerHTML=list.length?list.map(w=>`<div class="envr"><span style="flex:1;font-weight:600">${esc(w.email)}</span><span class="pill p-ready" style="font-size:11px">Worker</span><button class="btn sm ghost" onclick="removeWorker('${esc(w.email)}')">Remove</button></div>`).join(''):'<div class="hint" style="margin:0">No workers yet.</div>';
+    el.innerHTML=list.length?list.map(w=>{const P=permsOf(w),e=esc(w.email);return`<div class="wkr"><div class="envr" style="border:0;padding:0"><span style="flex:1;font-weight:650;overflow-wrap:anywhere">${e}</span><button class="btn sm ghost" onclick="removeWorker('${e}')">Remove</button></div>
+      <div class="hint" style="margin:6px 0 2px">Can always see the stock. Also allowed to:</div>
+      ${PERMS.map(([k,l])=>`<label class="tog" style="margin:4px 0"><input type="checkbox" ${P[k]?'checked':''} onchange="setPerm('${e}','${k}',this.checked)"> ${l}</label>`).join('')}</div>`}).join(''):'<div class="hint" style="margin:0">No workers yet.</div>';
   }catch(e){el.innerHTML=`<div style="color:var(--bad);font-size:13.5px">${e.code==='permission-denied'?'Firebase refused. Check that your Firestore rules were published.':esc(e.message)}</div>`}
 }
 async function addWorker(){
@@ -1313,32 +1361,58 @@ async function addWorker(){
   if(email===String(cloud.user.email||'').toLowerCase())return toast('That’s your own (admin) email');
   const{F,db}=fb,uid=cloud.user.uid;
   try{
-    await F.setDoc(F.doc(db,'users',uid,'members',email),{role:'worker',addedAt:Date.now()});
+    await F.setDoc(F.doc(db,'users',uid,'members',email),{role:'worker',addedAt:Date.now(),perms:Object.assign({},DEF_PERMS)});
     await F.setDoc(F.doc(db,'workers',email),{owner:uid,role:'worker',storeName:'Urban Drip',addedAt:Date.now()});
-    $('#wEmail').value='';toast('Worker added. They sign in with this email and only see Stock.');loadTeam();
+    $('#wEmail').value='';toast('Worker added. Choose below what they can do.');loadTeam();
   }catch(e){toast(e.code==='permission-denied'?'Firebase refused. Check that your Firestore rules were published.':e.message)}
+}
+async function setPerm(email,k,v){
+  const{F,db}=fb,uid=cloud.user.uid;
+  try{const ref=F.doc(db,'users',uid,'members',email),d=await F.getDoc(ref);const P=Object.assign({},permsOf(d.exists()?d.data():null),{[k]:v});
+    await F.setDoc(ref,{perms:P},{merge:true});toast('Saved. The worker’s app updates by itself.')}
+  catch(e){toast(e.code==='permission-denied'?'Firebase refused. Publish the new rules first.':e.message);loadTeam()}
 }
 async function removeWorker(email){
   if(!confirm(`Remove ${email}? They will lose access to your stock immediately.`))return;
   const{F,db}=fb,uid=cloud.user.uid;
   try{await F.deleteDoc(F.doc(db,'users',uid,'members',email));await F.deleteDoc(F.doc(db,'workers',email));toast('Worker removed');loadTeam()}catch(e){toast(e.message)}
 }
-const RULES=`rules_version = '2';
+const RULES_V=2,RULES=`rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function myEmail() { return request.auth.token.email.lower(); }
+    function memberDoc(owner) { return /databases/$(database)/documents/users/$(owner)/members/$(myEmail()); }
     function isWorkerOf(owner) {
-      return signedIn() && request.auth.token.email != null &&
-        exists(/databases/$(database)/documents/users/$(owner)/members/$(myEmail()));
+      return signedIn() && request.auth.token.email != null && exists(memberDoc(owner));
+    }
+    function can(owner, p) {
+      return isWorkerOf(owner) && get(memberDoc(owner)).data.get('perms', {}).get(p, false) == true;
+    }
+    function seesOrders(owner) {
+      return can(owner, 'orders') || can(owner, 'dispatch') || can(owner, 'returns') || can(owner, 'dashboard');
     }
     // admin: everything in their own space
     match /users/{owner}/{document=**} {
       allow read, write: if signedIn() && request.auth.uid == owner;
     }
-    // worker: only the stock (models) of the store they were added to
+    // workers: what the admin allowed in the Team section
     match /users/{owner}/models/{id} {
       allow read, write: if isWorkerOf(owner);
+    }
+    match /users/{owner}/ships/{id} {
+      allow read: if seesOrders(owner);
+      allow write: if can(owner, 'orders') || can(owner, 'dispatch') || can(owner, 'returns');
+    }
+    match /users/{owner}/charges/{id} {
+      allow read: if can(owner, 'charges') || can(owner, 'dashboard');
+      allow write: if can(owner, 'charges');
+    }
+    match /users/{owner}/meta/settings {
+      allow read: if seesOrders(owner);
+    }
+    match /users/{owner}/members/{email} {
+      allow read: if signedIn() && myEmail() == email;
     }
     // the worker's phone finds its store here
     match /workers/{email} {
@@ -1352,7 +1426,9 @@ function teamCard(){
   if(!cloud.user)return`<div class="card" style="margin-top:12px"><div class="sect">Team</div><div class="hint" style="margin-bottom:0">Sign in to your Urban Drip account (Online backup &amp; sync, below) to add workers.</div></div>`;
   setTimeout(loadTeam,30);
   return`<div class="card" style="margin-top:12px"><div class="sect">Team</div>
-    <div class="hint">You are the <b>admin</b>: you see everything. A <b>worker</b> only sees Stock and can update pair counts. No orders, money, charges or settings.</div>
+    <div class="hint">You are the <b>admin</b>: you see everything. For each worker, tick what they are allowed to do.</div>
+    ${(S.settings.rulesV||0)<RULES_V?`<div class="box" style="border-color:var(--warn)"><b>One-time step for worker permissions</b><br>Copy the new rules, then in the Firebase console open <b>Firestore Database → Rules</b>, replace everything with them and tap <b>Publish</b>. Until then workers only see Stock.
+      <div class="row" style="margin-top:10px"><button class="btn sm acc" onclick="copyTxt(RULES,this)">Copy rules</button><button class="btn sm ghost" onclick="S.settings.rulesV=RULES_V;touchSettings();save();render()">Done, I published them</button></div></div>`:''}
     <div id="teamList" class="envs"><span class="spin"></span></div>
     <label>Add a worker (their email)</label>
     <div class="row"><input id="wEmail" type="email" placeholder="worker@gmail.com" autocomplete="off" style="flex:1"><button class="btn acc" onclick="addWorker()">Add</button></div>
@@ -1361,7 +1437,7 @@ function teamCard(){
 }
 function workerSettings(){
   return`<div class="card"><div class="sect">Worker account</div>
-    <div class="hint" style="margin-bottom:0">Signed in as <b>${esc(cloud.user&&cloud.user.email||'')}</b>, worker of <b>${esc(S.cloud.storeName||'Urban Drip')}</b>. You can see and update the stock.</div>
+    <div class="hint" style="margin-bottom:0">Signed in as <b>${esc(cloud.user&&cloud.user.email||'')}</b>, worker of <b>${esc(S.cloud.storeName||'Urban Drip')}</b>. You can: see the stock${PERMS.filter(([k])=>can(k)).map(([k,l])=>', '+l.split(':')[0].toLowerCase()).join('')}.</div>
     <div class="box" id="cloudState">${cloudStateText()}</div>
     <button class="btn ghost" style="width:100%;margin-top:10px" onclick="openSnaps()">Stock restore points</button>
     <button class="btn ghost" style="width:100%;margin-top:10px" onclick="cloudSignOut()">Sign out</button></div>
@@ -1695,7 +1771,7 @@ const da=n=>Math.round(n).toLocaleString('fr-DZ')+' DA';
 function vHome(){
   const st=stats(),zrOk=courierReady();
   return`${!zrOk?`<div class="box" style="margin-bottom:12px">${cloud.user?`Waiting for your ZR key from your other device. Open the app on the PC where you entered it, or see <a href="#" onclick="go('settings');return false">Settings → Online backup</a>.`:`Connect ZR Express in <a href="#" onclick="go('settings');return false">Settings</a>, or sign in to your Urban Drip account there to get your data from your other device.`}</div>`:''}
-  <div class="seg"><button class="${homeMode==='overview'?'on':''}" onclick="homeMode='overview';render()">Overview</button><button class="${homeMode==='charges'?'on':''}" onclick="homeMode='charges';render()">Charges</button></div>
+  ${can('dashboard')&&can('charges')?`<div class="seg"><button class="${homeMode==='overview'?'on':''}" onclick="homeMode='overview';render()">Overview</button><button class="${homeMode==='charges'?'on':''}" onclick="homeMode='charges';render()">Charges</button></div>`:''}
   <div class="tabs" style="margin-top:0">${PERIODS.map(([k,l])=>`<button class="${period===k?'on':''}" onclick="period='${k}';render()">${l}</button>`).join('')}</div>
   ${homeMode==='charges'?vCharges():`  ${(S.alerts||[]).some(a=>!a.read)?alertsCard():''}
   <div class="earn">
@@ -1772,7 +1848,9 @@ let retMode='returns',tab='home',q='',oq='',orderFilter='all',retFilter='returne
 const FAB_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',FAB_SCAN='<svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h3v3H8zM13 13h3v3h-3zM13 9h3M8 15h3"/></svg>';
 render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge()};
 function render(){
-  const W=isWorker();document.body.classList.toggle('worker',W);if(W&&tab!=='stock'&&tab!=='settings')tab='stock';
+  const W=isWorker();document.body.classList.toggle('worker',W);document.body.classList.toggle('wlim',W&&!can('orders')&&!can('dashboard'));if(!tabOk(tab))tab='stock';
+  if(W&&tab==='home'&&!can('dashboard'))homeMode='charges';if(W&&tab==='home'&&!can('charges'))homeMode='overview';
+  document.querySelectorAll('nav button').forEach(b=>b.style.display=tabOk(b.dataset.tab)?'':'none');
   // stats
   let pairs=0;S.models.forEach(m=>Object.values(m.sizes).forEach(v=>pairs+=Math.max(0,v)));
   const out=S.ships.filter(s=>ACTIVE(s.cat)).reduce((a,s)=>a+(s.qty||1),0);
@@ -1784,10 +1862,12 @@ function render(){
   const nS=swapSuggestions().length,rb=$('#retBadge');rb.hidden=!(nRet+nS);rb.textContent=nRet+nS;
   const ls=S.settings.lastSync;
   $('#syncInfo').innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge();
-  $('h1').textContent={home:homeMode==='charges'?'Charges':'Dashboard',stock:'Stock',orders:'Orders',returns:retMode==='swaps'?'Swaps':retMode==='exchanges'?'Exchanges':'Returns',settings:'Settings'}[tab];
+  const nD=toDispatch().length,db=$('#dispBadge');db.hidden=!nD;db.textContent=nD;
+  $('h1').textContent={home:homeMode==='charges'?'Charges':'Dashboard',stock:'Stock',orders:'Orders',dispatch:'Dispatch',returns:retMode==='swaps'?'Swaps':retMode==='exchanges'?'Exchanges':'Returns',settings:'Settings'}[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  $('#fab').style.display=tab==='settings'||tab==='home'||(W&&tab!=='stock')||(tab==='returns'&&retMode!=='returns')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
-  $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='returns'?vReturns():vSettings();
+  const fabOn=tab==='stock'?can('models'):tab==='orders'?!W:tab==='returns'?retMode==='returns':tab==='dispatch';
+  $('#fab').style.display=fabOn?'':'none';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'||tab==='dispatch'?FAB_SCAN:FAB_PLUS;
+  $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='dispatch'?vDispatch():tab==='returns'?vReturns():vSettings();
   if(tab==='stock'){const i=$('#q');if(i){i.value=q;i.oninput=e=>{q=e.target.value;$('#mlist').innerHTML=modelCards()}}}
   if(tab==='settings'&&cloud.user&&(!cloudCheck||Date.now()-cloudCheck.at>30000))setTimeout(checkCloud,50);
   if(tab==='orders'){const i=$('#oq');if(i){i.value=oq;i.oninput=e=>{oq=e.target.value;listLimit=60;$('#olist').innerHTML=orderList()}}}
@@ -1881,6 +1961,7 @@ function shipCard(s){
     ${s.exchange?`<span class="swaptag ex">Exchange${s.exchangeOf?' · for '+esc(s.exchangeOf):''}</span>`:''}${s.exchangedBy?`<span class="swaptag ex">Exchanged · see ${esc(s.exchangedBy)}</span>`:''}
     ${s.swapFrom?`<span class="swaptag">Swap · pair from ${esc(s.swapFrom)}</span>`:s.swappedTo?`<span class="swaptag">Swapped · pair sent to ${esc(s.swappedTo)}</span>`:s.swap?'<span class="swaptag">Swap</span>':''}
     ${s.zrState||s.note?`<div class="zrs">${s.zrState?`ZR status: <b>${esc(prettyState(s.zrState))}</b>`:''}${s.note?`<span class="note">Note: ${esc(s.note)}</span>`:''}${s.cancelReason?`<span class="why">Cancel reason: <b>${esc(s.cancelReason)}</b></span>`:''}</div>`:''}
+    ${s.dispatched?`<span class="dtag">✓ Dispatched${s.dispatchedBy?' by '+esc(s.dispatchedBy):''}</span>`:''}
     ${!m&&s.cat!=='received'?`<div class="warnline">Not linked to a model yet, so stock isn't updated.</div>`:''}
     <div class="acts">${acts}</div></div>`;
 }
@@ -1897,23 +1978,17 @@ function vSettings(){
   const s=S.settings;
   return`<div class="card">
     <div class="sect">Delivery company</div>
-    <div class="seg" style="margin:8px 0 4px"><button class="${isEcom()?'on':''}" onclick="setProvider('ecom')">E-com Delivery</button><button class="${!isEcom()?'on':''}" onclick="setProvider('zr')">ZR Express</button></div>
-    ${isEcom()?`<div class="hint">In your E-com Delivery account, open the API page and copy the <b>KEY</b> and the <b>Token</b>.</div>
+    <div class="hint">E-com Delivery. In your E-com account, open the API page and copy the <b>KEY</b> and the <b>Token</b>.</div>
     <label>KEY</label><input id="eKey" value="${esc(s.ecomKey||'')}" autocomplete="off" type="password">
     <label>Token</label><input id="eTok" value="${esc(s.ecomToken||'')}" autocomplete="off" type="password">
-    <input id="sKey" type="hidden" value="${esc(s.apiKey)}"><input id="sTen" type="hidden" value="${esc(s.tenant)}">`:`<div class="hint">In your ZR Express dashboard, open your account settings → API, create an API key and copy your Tenant ID.</div>
-    <label>API key (X-Api-Key)</label><input id="sKey" value="${esc(s.apiKey)}" autocomplete="off" type="password">
-    <label>Tenant ID (X-Tenant)</label><input id="sTen" value="${esc(s.tenant)}" autocomplete="off">`}
-    <div class="${isEcom()?'hidden':''}">
-    <label>Connection</label>
-    <select id="sMode"><option value="proxy" ${s.mode!=='direct'?'selected':''}>Through the app's relay (recommended)</option><option value="direct" ${s.mode==='direct'?'selected':''}>Direct to api.zrexpress.app</option></select>
-    </div>
     <label>Relay address (leave empty if the app is hosted on Vercel)</label><input id="sProxy" value="${esc(s.proxyUrl)}" placeholder="https://your-app.vercel.app">
     <label class="tog"><input type="checkbox" id="sAuto" ${s.autoSync?'checked':''}> Check ${CN()} for new orders automatically (every ${isEcom()?'2 minutes':'minute'} while the app is open)</label>
     <div class="grid3"><div><label>Per return (DA)</label><input id="sRF" inputmode="numeric" value="${s.returnFee??200}"></div><div><label>Per exchange (DA)</label><input id="sXF" inputmode="numeric" value="${s.exchangeFee??200}"></div><div><label>Per swap (DA)</label><input id="sSF" inputmode="numeric" value="${s.swapFee??100}"></div></div>
+    <label class="tog"><input type="checkbox" id="sDisp" ${s.stockOnDispatch!==false?'checked':''}> Take a pair out of stock when its order is scanned in <b>Dispatch</b> (or when E-com marks it shipped, if nobody scanned it)</label>
     <label class="tog"><input type="checkbox" id="sImp" ${s.autoImport!==false?'checked':''}> Add products from new ZR orders to stock automatically (at 0 pairs)</label>
     <div class="row" style="margin-top:12px"><button class="btn acc" onclick="saveSettings(true)">Save &amp; test</button><button class="btn ghost" onclick="saveSettings(false)">Save</button></div>
     <div id="testOut"></div>
+    ${ptFixList().length?`<button class="btn acc" style="width:100%;margin-top:10px" onclick="fixPtSizes()">Fix ${ptFixList().length} order line(s) with PT sizes</button>`:''}
     ${S.ships.some(isCourier)?`<button class="btn ghost" style="width:100%;margin-top:10px" onclick="importProducts()">Review products from my ZR orders</button>`:''}
     ${s.lastError?`<div class="box"><b>Last error</b><pre>${esc(s.lastError)}</pre></div>`:''}
   </div>
@@ -1931,12 +2006,12 @@ function vSettings(){
   </div>
   <div class="card" style="margin-top:12px">
     <div class="sect">How stock is counted</div>
-    <div class="hint" style="margin-bottom:0">• Shipping a pair (or fetching a ZR order linked to a model) removes it from stock.<br>• Delivered: it stays sold.<br>• Cancelled / returned on ZR: it goes to <b>To be returned</b>. When the pair is physically back, tap <b>Received back</b> and it is added to stock again.<br>• The <b>first</b> fetch imports your existing ZR orders as history only (your current counts already exclude them). Returns of those old orders are still added back when you tap <b>Received back</b>.<br>• ZR orders are matched to a model by its name or keywords, and the size by a number in the product name (e.g. “Air Max 42”). Unmatched orders show under <b>Needs linking</b>.</div>
+    <div class="hint" style="margin-bottom:0">• A new E-com order is added to Orders and to <b>Dispatch</b>. The pair leaves stock when you scan the order in Dispatch (if nobody scans it, when E-com marks it shipped).<br>• Delivered: it stays sold.<br>• Cancelled / returned: it goes to <b>Returns</b>. When the pair is physically back, scan it there and it is added to stock again.<br>• The size is read from the PT code in the product (e.g. “Air Force 1 PT42”).</div>
   </div>`;
 }
 async function saveSettings(test){
   if($('#eKey'))Object.assign(S.settings,{ecomKey:$('#eKey').value.trim(),ecomToken:$('#eTok').value.trim()});
-  Object.assign(S.settings,{apiKey:$('#sKey').value.trim(),tenant:$('#sTen').value.trim(),mode:$('#sMode').value,proxyUrl:$('#sProxy').value.trim(),autoSync:$('#sAuto').checked,autoImport:$('#sImp').checked,returnFee:Math.max(0,parseFloat($('#sRF').value)||0),swapFee:Math.max(0,parseFloat($('#sSF').value)||0),exchangeFee:Math.max(0,parseFloat($('#sXF').value)||0)});
+  Object.assign(S.settings,{stockOnDispatch:$('#sDisp').checked,proxyUrl:$('#sProxy').value.trim(),autoSync:$('#sAuto').checked,autoImport:$('#sImp').checked,returnFee:Math.max(0,parseFloat($('#sRF').value)||0),swapFee:Math.max(0,parseFloat($('#sSF').value)||0),exchangeFee:Math.max(0,parseFloat($('#sXF').value)||0)});
   touchSettings();save();
   if(!test)return toast('Saved');
   const o=$('#testOut');o.innerHTML='<div class="box"><span class="spin"></span> Testing…</div>';
@@ -1978,24 +2053,24 @@ function openModel(id){
   drawModel();
 }
 function drawModel(){
-  const m=edit;
+  const m=edit,W=isWorker(),cm=!W||can('models')||m.isNew,ce=!W||can('stockEdit')||m.isNew,ro=cm?'':' readonly';
   sheet(`<h2>${m.isNew?'New model':'Edit model'}<button class="x" onclick="closeSheet()">×</button></h2>
   <div class="row" style="align-items:flex-start">
-    <label style="margin:0;cursor:pointer">${m.photo?`<img class="photo" src="${m.photo}">`:`<div class="photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Add photo</div>`}
-      <input type="file" accept="image/*" hidden onchange="setPhoto(this.files[0])"></label>
-    <div style="flex:1"><label style="margin-top:0">Model name *</label><input id="mName" value="${esc(m.name)}" placeholder="e.g. Nike Air Force 1">
-    <div class="grid2"><div><label>Reference</label><input id="mRef" value="${esc(m.ref)}"></div><div><label>Color</label><input id="mCol" value="${esc(m.color)}"></div></div></div>
+    <label style="margin:0;cursor:pointer">${m.photo?`<img class="photo" src="${m.photo}">`:`<div class="photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${cm?'Add photo':'No photo'}</div>`}
+      ${cm?'<input type="file" accept="image/*" hidden onchange="setPhoto(this.files[0])">':''}</label>
+    <div style="flex:1"><label style="margin-top:0">Model name *</label><input id="mName" value="${esc(m.name)}" placeholder="e.g. Nike Air Force 1"${ro}>
+    <div class="grid2"><div><label>Reference</label><input id="mRef" value="${esc(m.ref)}"${ro}></div><div><label>Color</label><input id="mCol" value="${esc(m.color)}"${ro}></div></div></div>
   </div>
-  <div class="grid2"><div><label>Brand</label><input id="mBrand" list="brandList" value="${esc(m.brand||'')}" placeholder="e.g. Nike"><datalist id="brandList">${brandList().map(b=>`<option value="${esc(b)}">`).join('')}</datalist></div>
+  <div class="grid2"><div><label>Brand</label><input id="mBrand" list="brandList" value="${esc(m.brand||'')}" placeholder="e.g. Nike"${ro}><datalist id="brandList">${brandList().map(b=>`<option value="${esc(b)}">`).join('')}</datalist></div>
   <div class="${isWorker()?'hidden':''}"><label>Sale price (DA)</label><input id="mPrice" inputmode="numeric" value="${esc(m.price)}"></div></div>
   <div class="${isWorker()?'hidden':''}"><label>ZR product keywords</label><input id="mKw" value="${esc(m.keywords)}" placeholder="af1, air force"></div>
   <label>Sizes &amp; quantities</label>
   <div class="sizes">${sortSizes(m.sizes).map(k=>`<div class="szc"><div class="n">Size<b>${esc(k)}</b></div>
-    <div class="q"><button onclick="bump('${esc(k)}',-1)">−</button><span>${m.sizes[k]}</span><button onclick="bump('${esc(k)}',1)">+</button></div>
+    <div class="q">${ce?`<button onclick="bump('${esc(k)}',-1)">−</button>`:''}<span>${m.sizes[k]}</span>${ce?`<button onclick="bump('${esc(k)}',1)">+</button>`:''}</div>
     ${m.isNew||isWorker()?'':`<button class="ship-b" onclick="shipPair('${esc(k)}')">Ship a pair</button>`}
-    <button class="rm" onclick="rmSize('${esc(k)}')">remove</button></div>`).join('')}</div>
-  <div class="row" style="margin-top:8px"><input id="newSize" placeholder="Size, e.g. 42 or 38-44" style="flex:1"><button class="btn ghost" onclick="addSize()">Add size</button></div>
-  <div class="row" style="margin-top:16px"><button class="btn acc" style="flex:1" onclick="saveModel()">Save</button>
+    ${cm?`<button class="rm" onclick="rmSize('${esc(k)}')">remove</button>`:''}</div>`).join('')}</div>
+  ${cm?`<div class="row" style="margin-top:8px"><input id="newSize" placeholder="Size, e.g. 42 or 38-44" style="flex:1"><button class="btn ghost" onclick="addSize()">Add size</button></div>`:''}
+  <div class="row" style="margin-top:16px">${cm||ce?`<button class="btn acc" style="flex:1" onclick="saveModel()">Save</button>`:`<button class="btn ghost" style="flex:1" onclick="closeSheet()">Close</button>`}
   ${m.isNew||isWorker()?'':`<button class="btn badb" onclick="delModel()">Delete</button>`}</div>`);
 }
 function grab(){const b=$('#mBrand').value.trim();if(b!==(edit.brand||''))edit.brandSet=true;Object.assign(edit,{brand:b,name:$('#mName').value.trim(),ref:$('#mRef').value.trim(),color:$('#mCol').value.trim(),price:$('#mPrice').value.trim(),keywords:$('#mKw').value.trim()})}
@@ -2060,7 +2135,8 @@ function openShip(id){
   <label>Status</label><select id="lkC">${Object.entries(CAT).filter(([k])=>k!=='unknown').map(([k,v])=>`<option value="${k}" ${k===s.cat?'selected':''}>${v}</option>`).join('')}</select>
   <label class="tog"><input type="checkbox" id="lkEx" ${s.exchange?'checked':''}> This order is an exchange (size change, old pair comes back)</label>
   <label class="tog"><input type="checkbox" id="lkSw" ${s.swap?'checked':''}> This order is a swap (a returned pair sent to a new client)</label>
-  <div class="row" style="margin-top:14px"><button class="btn acc" style="flex:1" onclick="saveShip('${s.id}')">Save</button><button class="btn badb" onclick="delShip('${s.id}')">Delete</button></div>
+  ${can('orders')?`<div class="row" style="margin-top:14px"><button class="btn acc" style="flex:1" onclick="saveShip('${s.id}')">Save</button>${isWorker()?'':`<button class="btn badb" onclick="delShip('${s.id}')">Delete</button>`}</div>`:''}
+  ${s.dispatched?`<div class="box">Dispatched ${new Date(s.dispatched).toLocaleString()}${s.dispatchedBy?' by '+esc(s.dispatchedBy):''}</div>`:''}
   ${isCourier(s)?`<button class="btn sm ghost" style="margin-top:12px" onclick="showRaw('${esc(s.source==='ecom'?s.tracking:(s.zrId||s.tracking))}')">Show what ZR sends for this order</button><pre id="rawOut" class="box" style="display:none;max-height:50vh;overflow:auto;font-size:11px"></pre>`:''}
   ${(s.history||[]).length?`<label>History</label><div class="box" style="margin-top:0">${s.history.slice().reverse().map(h=>`${new Date(h.at).toLocaleString()} — ${CAT[h.cat]||h.cat}${h.note?' ('+esc(h.note)+')':''}`).join('<br>')}</div>`:''}`);
   fillSizes(s.size);
@@ -2095,11 +2171,12 @@ function delShip(id){
 /* ================= returns: scan the ZR label ================= */
 let scanStream=null,scanTimer=null,detector=null,scanCanvas=null,scanBusy=false;
 function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(new Error('could not load scanner'));document.head.appendChild(e)})}
-async function openScanner(){
-  stopScan();scanBusy=false;
-  sheet(`<h2>Scan returned parcel<button class="x" onclick="closeSheet()">×</button></h2>
+let scanMode='return';
+async function openScanner(mode){
+  stopScan();scanBusy=false;scanMode=mode||(tab==='dispatch'?'dispatch':'return');
+  sheet(`<h2>${scanMode==='dispatch'?'Scan order to dispatch':'Scan returned parcel'}<button class="x" onclick="closeSheet()">×</button></h2>
     <div class="scanbox"><video id="scv" playsinline muted autoplay></video><div class="scanframe"></div></div>
-    <div class="hint" id="scmsg" style="text-align:center">Point the camera at the QR code on the ZR label.</div>
+    <div class="hint" id="scmsg" style="text-align:center">Point the camera at the QR code on the E-com label.</div>
     <div class="row"><input id="scManual" placeholder="Or type the tracking number" autocomplete="off" onkeydown="if(event.key==='Enter')handleScan(this.value)"><button class="btn ghost" onclick="handleScan($('#scManual').value)">Find</button></div>`);
   try{
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('this browser has no camera access');
@@ -2147,7 +2224,7 @@ async function handleScan(text){
     const m=$('#scmsg');if(m)m.innerHTML='<span class="spin"></span> Looking it up on ZR Express';
     for(const k of scanTokens(raw).filter(x=>/^[\w-]{6,}$/.test(x)).slice(0,4)){
       try{const p=await courierGet(k);
-        if(p&&(p.trackingNumber||p.id)){const r={added:0,changed:0,returned:0,products:0};const pp=upsertParcel(p,true,r);save();lines=S.ships.filter(s=>s.tracking===pp.tracking);if(lines.length)break}}catch(_){}
+        if(p&&(p.trackingNumber||p.tracking||p.id)){const r={added:0,changed:0,returned:0,products:0};const pp=upsertParcel(p,scanMode!=='dispatch',r);save();lines=S.ships.filter(s=>s.tracking===pp.tracking);if(lines.length)break}}catch(_){}
     }
   }
   scanBusy=false;
@@ -2158,6 +2235,7 @@ async function handleScan(text){
       <button class="btn acc" style="width:100%;margin-top:10px" onclick="openScanner()">Scan again</button>`);
     return;
   }
+  if(scanMode==='dispatch')return showDispatch(lines[0].tracking);
   let L0=lines[0];
   if(!L0.exchange&&L0.exchangedBy&&!lines.some(x=>RET(x.cat)))L0=linesOf(L0.exchangedBy)[0]||L0; // old label of an exchanged order
   if(L0.exchange&&!RET(L0.cat))return showExchange(L0.tracking);
@@ -2202,10 +2280,66 @@ function confirmReturn(tr){
     <button class="btn ghost" style="width:100%;margin-top:8px" onclick="closeSheet()">Done</button>`);
 }
 
+/* ================= dispatch: scan the order when the parcel leaves ================= */
+function toDispatch(){return S.ships.filter(s=>isCourier(s)&&!s.legacy&&!s.dispatched&&(s.cat==='pending'||s.cat==='ready'))}
+const byTracking=list=>{const m=new Map();list.forEach(s=>{const k=s.tracking||s.id;if(!m.has(k))m.set(k,[]);m.get(k).push(s)});return[...m.values()]};
+function dispCard(lines,done){
+  const s0=lines[0];
+  return`<button class="card ship" style="width:100%;text-align:left;display:block" onclick="showDispatch('${esc(s0.tracking)}')"><div class="top"><div style="min-width:0">
+    ${lines.map(s=>{const m=model(s.modelId);return`<div class="t">${m?`${esc(m.name)}<span class="sz">${esc(s.size||'?')}</span>${(s.qty||1)>1?' ×'+s.qty:''}`:`<span style="color:var(--bad)">${esc(s.product||'Product not read yet')}</span>`}</div>`}).join('')}
+    <div class="who">${esc(s0.customer||'')}${s0.city?`<span style="color:var(--mute)">${s0.customer?', ':''}${esc(s0.city)}</span>`:''}</div>
+    <div class="meta"><span>${esc(s0.tracking||'')}</span>${s0.amount?`<span>${Number(s0.amount).toLocaleString('fr-DZ')} DA</span>`:''}</div></div>
+    <span class="pill p-${done?'out':s0.cat}">${done?new Date(s0.dispatched).toLocaleTimeString('fr-DZ',{hour:'2-digit',minute:'2-digit'}):CAT[s0.cat]}</span></div>
+    ${done&&s0.dispatchedBy?`<span class="dtag">Dispatched by ${esc(s0.dispatchedBy)}</span>`:''}</button>`;
+}
+function vDispatch(){
+  const wait=byTracking(toDispatch()),day=new Date();day.setHours(0,0,0,0);
+  const today=byTracking(S.ships.filter(s=>s.dispatched&&s.dispatched>=day.getTime())).sort((a,b)=>b[0].dispatched-a[0].dispatched);
+  const pairs=L=>L.reduce((a,g)=>a+g.reduce((x,s)=>x+(s.qty||1),0),0);
+  return`<button class="btn acc scanbig" onclick="openScanner('dispatch')">${FAB_SCAN} Scan an order to dispatch</button>
+    <div class="hint" style="margin:10px 2px 14px">Scan the QR code on the E-com label when you hand the parcel to the courier. The pair leaves your stock.</div>
+    <div class="sect" style="margin:6px 2px 8px">To dispatch <span style="color:var(--mute);font-weight:600">${wait.length} order${wait.length===1?'':'s'} · ${pairs(wait)} pair${pairs(wait)===1?'':'s'}</span></div>
+    <div class="list">${wait.length?wait.slice(0,80).map(g=>dispCard(g,false)).join(''):'<div class="card"><div class="hint" style="margin:0">Nothing waiting. New E-com orders show up here.</div></div>'}</div>
+    <div class="sect" style="margin:18px 2px 8px">Dispatched today <span style="color:var(--mute);font-weight:600">${pairs(today)} pair${pairs(today)===1?'':'s'}</span></div>
+    <div class="list">${today.length?today.map(g=>dispCard(g,true)).join(''):'<div class="card"><div class="hint" style="margin:0">No order dispatched yet today.</div></div>'}</div>`;
+}
+function showDispatch(tr){
+  const lines=S.ships.filter(s=>s.tracking===tr);if(!lines.length)return toast('Order not found');
+  const s0=lines[0],sent=lines.filter(s=>s.dispatched),todo=lines.filter(s=>!s.dispatched),cancelled=lines.some(s=>RET(s.cat)||s.cat==='received');
+  const pairs=todo.reduce((a,s)=>a+(s.qty||1),0);
+  const low=todo.filter(s=>{const m=model(s.modelId);return m&&!s.stockTaken&&(m.sizes[s.size]||0)<(s.qty||1)});
+  sheet(`<h2>${todo.length?'Dispatch order':'Already dispatched'}<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="box"><b>${esc(tr)}</b><br>${esc(s0.customer||'')}${s0.city?', '+esc(s0.city):''}${s0.phone?` · <a href="tel:${esc(s0.phone)}">${esc(s0.phone)}</a>`:''}${s0.zrState?`<br>E-com status: <b>${esc(prettyState(s0.zrState))}</b>`:''}${s0.amount?`<br>${Number(s0.amount).toLocaleString('fr-DZ')} DA`:''}</div>
+    <div class="rlines">${lines.map((s,i)=>{const m=model(s.modelId);
+      return`<div class="rline"><div style="flex:1;min-width:0">${m?`<div class="t">${esc(m.name)} <span class="szb">${esc(s.size)}</span>${(s.qty||1)>1?' ×'+s.qty:''}</div><div class="hint" style="margin:2px 0 0">${s.stockTaken?'Already out of stock':`${m.sizes[s.size]||0} in stock`}</div>`:
+        `<div class="t" style="color:var(--bad)">${esc(s.product||'Unknown product')}</div><div class="grid2" style="margin-top:6px"><select id="dlm${i}" onchange="dlSizes(${i})"><option value="">Model</option>${S.models.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><select id="dls${i}"><option value="">Size</option></select></div>`}</div>
+        <span class="pill p-${s.dispatched?'out':s.cat}">${s.dispatched?'Dispatched':CAT[s.cat]}</span></div>`}).join('')}</div>
+    ${cancelled?`<div class="box" style="color:var(--bad);font-weight:650">This order is cancelled or returned on E-com. Don’t send it.</div>`:''}
+    ${low.length&&!cancelled?`<div class="hint" style="color:var(--warn)">Stock shows no pair left in ${low.map(s=>esc(model(s.modelId).name)+' '+esc(s.size)).join(', ')}. Dispatching will put it below 0. Check the stock count.</div>`:''}
+    ${sent.length?`<div class="box">Dispatched ${new Date(sent[0].dispatched).toLocaleString()}${sent[0].dispatchedBy?' by '+esc(sent[0].dispatchedBy):''}</div>`:''}
+    ${todo.length&&!cancelled?`<button class="btn acc" style="width:100%;margin-top:12px;padding:16px" onclick="confirmDispatch('${esc(tr)}')">Dispatch ${pairs} pair${pairs>1?'s':''}</button>`:''}
+    <button class="btn ghost" style="width:100%;margin-top:8px" onclick="openScanner('dispatch')">Scan next order</button>`);
+}
+function dlSizes(i){const m=model($('#dlm'+i).value);$('#dls'+i).innerHTML=m?sortSizes(m.sizes).map(k=>`<option>${esc(k)}</option>`).join(''):'<option value="">Size</option>'}
+function confirmDispatch(tr){
+  const lines=S.ships.filter(s=>s.tracking===tr);let n=0;const who=cloud.user&&cloud.user.email||'';
+  for(let i=0;i<lines.length;i++){const s=lines[i];if(s.dispatched)continue;
+    if(!s.modelId){const mid=$('#dlm'+i)&&$('#dlm'+i).value,sz=$('#dls'+i)&&$('#dls'+i).value;if(!(mid&&sz))return toast('Choose the model and size of each pair first');s.modelId=mid;s.size=sz;s.review=false}}
+  lines.forEach(s=>{if(s.dispatched)return;
+    s.dispatched=Date.now();s.dispatchedBy=who;s.history=s.history||[];s.history.push({at:Date.now(),cat:s.cat,note:'Dispatched'+(who?' by '+who:'')});
+    s.legacy=false;take(s);n+=s.qty||1;
+  });
+  save();if(navigator.vibrate)navigator.vibrate([40,40,120]);
+  sheet(`<div class="done"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6"/></svg>
+    <b>${n} pair${n>1?'s':''} dispatched</b><span>${esc(tr)}</span></div>
+    <button class="btn acc" style="width:100%;padding:16px" onclick="openScanner('dispatch')">Scan next order</button>
+    <button class="btn ghost" style="width:100%;margin-top:8px" onclick="closeSheet()">Done</button>`);
+}
+
 /* ================= wiring ================= */
 function go(t){tab=t;window.scrollTo(0,0);render()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
-$('#fab').onclick=()=>tab==='stock'?openModel(null):tab==='returns'?openScanner():openManual();
+$('#fab').onclick=()=>tab==='stock'?openModel(null):tab==='returns'?openScanner('return'):tab==='dispatch'?openScanner('dispatch'):openManual();
 function openManual(){
   if(!S.models.length)return toast('Add a model first');
   sheet(`<h2>Ship a pair<button class="x" onclick="closeSheet()">×</button></h2>
@@ -2234,6 +2368,12 @@ if(!window.__RESCUE)(async()=>{
       if(!x.swapManual&&x.swap&&!x.swapFrom)x.swap=false; // re-read from ZR with the stricter rule on next sync
     });
     S.settings.swapV=2;save();if(undone)console.log('swaps undone',undone);
+  }
+  if(!S.settings.zrGone){ // ZR Express removed: erase its account details and its orders (stock counts stay as they are)
+    ZR_GONE.forEach(k=>delete S.settings[k]);S.settings.provider='ecom';
+    if(!isWorker()){const gone=new Set(S.ships.filter(x=>x.source==='zr').map(x=>x.tracking));
+      S.ships=S.ships.filter(x=>x.source!=='zr');S.alerts=(S.alerts||[]).filter(a=>!gone.has(a.tracking));}
+    S.settings.zrGone=1;S.sync.settingsDirty=true;save();
   }
   setTheme(getTheme());matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(getTheme()==='auto')setTheme('auto')});
   render();autoSync();
