@@ -64,10 +64,6 @@ nav{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(14p
 nav button{border:0;background:none;color:var(--mute);height:46px;padding:0 12px;border-radius:999px;font-weight:650;font-size:13px;display:flex;align-items:center;gap:7px;position:relative;transition:background .2s,color .2s}
 nav button svg{width:21px;height:21px;flex:none}
 nav button .lb{display:none}
-nav{max-width:calc(100vw - 16px)}
-@media (max-width:420px){nav button{padding:0 10px}}
-.dpbtn{display:flex;align-items:center;justify-content:center;gap:10px}
-.dpbtn svg{width:24px;height:24px}
 nav button.on{background:var(--ink);color:var(--bg)}
 nav button.on .lb{display:inline}
 nav .badge[hidden]{display:none}
@@ -179,7 +175,7 @@ details summary{cursor:pointer}
 .chgl small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
 .chgl .amt{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hidden{display:none!important}
-body.worker nav button[data-tab=home],body.worker nav button[data-tab=orders],body.worker nav button[data-tab=returns],body.worker nav button[data-tab=dispatch],body.worker .strip div:not(:first-child),body.worker .themeb+*{display:none!important}
+body.worker nav button[data-tab=home],body.worker nav button[data-tab=orders],body.worker nav button[data-tab=returns],body.worker .strip div:not(:first-child),body.worker .themeb+*{display:none!important}
 body.worker .strip{grid-template-columns:1fr}
 .brandtabs{margin-top:10px}
 .searchw .arrb{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:var(--fill);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -339,7 +335,6 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px}
   <button data-tab="home" class="on" aria-label="Dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lb">Dashboard</span><span class="badge" id="homeBadge" hidden></span></button>
   <button data-tab="stock" aria-label="Stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg><span class="lb">Stock</span></button>
   <button data-tab="orders" aria-label="Orders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l2 4v13a1 1 0 01-1 1H5a1 1 0 01-1-1V7z"/><path d="M4 7h16M9 11h6"/></svg><span class="lb">Orders</span><span class="badge" id="navBadge" hidden></span></button>
-  <button data-tab="dispatch" aria-label="Dispatch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg><span class="lb">Dispatch</span></button>
   <button data-tab="returns" aria-label="Returns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg><span class="lb">Returns</span><span class="badge" id="retBadge" hidden></span></button>
   <button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--card)"/><circle cx="15" cy="12" r="2" fill="var(--card)"/><circle cx="7" cy="18" r="2" fill="var(--card)"/></svg><span class="lb">Settings</span></button>
 </nav>
@@ -348,74 +343,57 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px}
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
 
+<script>
+/* Rescue page: open the app with ?rescue at the end of the address.
+   Works even if this phone's saved copy makes the app freeze. */
+(function(){
+  if(!/[?&]rescue\b/.test(location.search))return;
+  window.__RESCUE=true;
+  const css='body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#eceef2;color:#0f1320}main{max-width:560px;margin:0 auto;padding:24px 16px}h1{font-size:26px;margin:0 0 6px}.c{background:#fff;border-radius:18px;padding:16px;margin-top:14px}button{width:100%;border:0;border-radius:14px;padding:14px;font:600 15px system-ui;margin-top:10px;cursor:pointer}.a{background:#2b59ff;color:#fff}.g{background:#f3f4f7;color:#0f1320}.r{background:#fde6e8;color:#d1293d}small{color:#6b7280}pre{white-space:pre-wrap;font-size:12px;background:#f3f4f7;padding:10px;border-radius:10px}';
+  function idbAll(){return new Promise(res=>{try{const r=indexedDB.open('shoe-stock',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{const db=r.result;try{const t=db.transaction('kv'),o=t.objectStore('kv'),out={};const a=o.get('state'),b=o.get('snaps');a.onsuccess=()=>out.state=a.result;b.onsuccess=()=>out.snaps=b.result;t.oncomplete=()=>{db.close();res(out)};t.onerror=()=>{db.close();res(out)}}catch(e){res({})}};r.onerror=()=>res({})}catch(e){res({})}})}
+  document.addEventListener('DOMContentLoaded',async()=>{
+    const d=await idbAll(),st=d.state||{},snaps=d.snaps||[];
+    const pairs=ms=>(ms||[]).reduce((a,m)=>a+Object.values(m.sizes||{}).reduce((x,v)=>x+Math.max(0,+v||0),0),0);
+    let err='';try{err=localStorage.getItem('ud-lasterr')||''}catch(e){}
+    document.head.insertAdjacentHTML('beforeend','<style>'+css+'</style>');
+    document.body.innerHTML='<main><h1>Urban Drip rescue</h1><small>Your data online (Firebase) is not touched here.</small>'+
+      '<div class="c"><b>This phone’s copy</b><br>'+(st.models?(st.models.length+' models, '+pairs(st.models)+' pairs, '+(st.ships||[]).length+' orders'):'nothing saved')+'<br>'+snaps.length+' restore point(s)'+(snaps.length?': '+snaps.slice(0,5).map(x=>new Date(x.at).toLocaleString()+' ('+x.pairs+' pairs)').join(', '):'')+
+      (err?'<br><br><b>Last error</b><pre>'+err.replace(/</g,'&lt;')+'</pre>':'')+'</div>'+
+      '<div class="c"><b>1. Save this phone’s data</b><br><small>Keeps a file with everything this phone had, including restore points, in case it holds pairs you lost.</small><button class="a" id="rExp">Save a copy (file)</button></div>'+
+      '<div class="c"><b>2. Reset this phone</b><br><small>Removes the app’s saved copy and old version from this phone only. Then sign in again: your stock and orders come back from Firebase.</small><button class="r" id="rReset">Reset this phone</button></div>'+
+      '<button class="g" onclick="location.href=location.pathname">Open the app normally</button></main>';
+    document.getElementById('rExp').onclick=()=>{const b=new Blob([JSON.stringify(Object.assign({},st,{restorePoints:snaps}))],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='urban-drip-phone-copy-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click()};
+    document.getElementById('rReset').onclick=async()=>{
+      if(!confirm('Reset this phone’s copy of the app? Save a copy first if this phone may have pairs you lost.'))return;
+      try{const regs=await navigator.serviceWorker.getRegistrations();await Promise.all(regs.map(r=>r.unregister()))}catch(e){}
+      try{const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch(e){}
+      try{if(indexedDB.databases){const dbs=await indexedDB.databases();await Promise.all(dbs.map(x=>new Promise(r=>{const q=indexedDB.deleteDatabase(x.name);q.onsuccess=q.onerror=q.onblocked=()=>r()})))}else{for(const n of['shoe-stock','firebaseLocalStorageDb'])await new Promise(r=>{const q=indexedDB.deleteDatabase(n);q.onsuccess=q.onerror=q.onblocked=()=>r()})}}catch(e){}
+      try{localStorage.clear();sessionStorage.clear()}catch(e){}
+      alert('Done. The app will now open fresh. Sign in again in Settings → Online backup & sync.');location.href=location.pathname;
+    };
+  });
+})();
+</script>
 <script src="firebase-config.js"></script>
 <script>
 /* ================= storage (IndexedDB, falls back to localStorage) ================= */
 const DBN='shoe-stock', STORE='kv';
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open(DBN,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-let loadFailed=false;
-function lsState(){try{return JSON.parse(localStorage.getItem('shoe-state'))}catch(_){return null}}
 async function load(){
-  let d=null,ok=false;
-  for(let i=0;i<2&&!ok;i++){
-    try{
-      const db=await Promise.race([idb(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('idb timeout')),5000))]);
-      d=await new Promise((res,rej)=>{const q=db.transaction(STORE).objectStore(STORE).get('state');q.onsuccess=()=>res(q.result||null);q.onerror=()=>rej(q.error)});
-      ok=true;
-    }catch(e){console.warn('IndexedDB load failed',e)}
-  }
-  loadFailed=!ok;
-  const l=lsState();
-  if(l&&(!d||(l._savedAt||0)>(d._savedAt||0))){d=l;if(!ok)loadFailed=false} // newer copy kept in localStorage
-  return d;
+  try{const db=await idb();return await new Promise(r=>{const q=db.transaction(STORE).objectStore(STORE).get('state');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}
+  catch(e){try{return JSON.parse(localStorage.getItem('shoe-state'))}catch(_){return null}}
 }
 let saveT;
-async function writeNow(){
-  if(loadFailed)return; // saved data could not be read: never overwrite it with an empty state
-  S._savedAt=Date.now();
-  try{
-    const db=await idb();
-    await new Promise((res,rej)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put(S,'state');tx.oncomplete=()=>{try{db.close()}catch(_){}res()};tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error||new Error('aborted'))});
-    try{localStorage.removeItem('shoe-state')}catch(_){}
-  }catch(e){
-    try{localStorage.setItem('shoe-state',JSON.stringify(S))}catch(_){toast('Could not save!')}
-  }
-}
 function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{
   markDirty();
-  await writeNow();
+  try{const db=await idb();db.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')}
+  catch(e){try{localStorage.setItem('shoe-state',JSON.stringify(S))}catch(_){toast('Could not save!')}}
   pushChanges();
 },150)}
-function flushSave(){if(saveT){clearTimeout(saveT);saveT=null;try{markDirty()}catch(_){}writeNow()}}
-window.addEventListener('pagehide',flushSave);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()});
 
 /* ================= state ================= */
 let S={models:[],ships:[],charges:[],settings:{apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},sync:newSync(),cloud:null};
 function newSync(){return{v:2,base:{},pending:{},full:{},since:{}}}
-
-/* ================= state repair (keeps a bad record from blanking the app) ================= */
-function fixState(){
-  if(!S||typeof S!=='object')S={};
-  if(!Array.isArray(S.models))S.models=[];
-  if(!Array.isArray(S.ships))S.ships=[];
-  if(!Array.isArray(S.charges))S.charges=[];
-  if(!S.settings||typeof S.settings!=='object')S.settings={};
-  S.settings=Object.assign({apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},S.settings);
-  if(!S.settings.rates||typeof S.settings.rates!=='object')S.settings.rates={};
-  if(!S.sync||typeof S.sync!=='object')S.sync=newSync();
-  for(const k of ['base','pending','full','since'])if(!S.sync[k]||typeof S.sync[k]!=='object')S.sync[k]={};
-  S.models=S.models.filter(m=>m&&typeof m==='object'&&m.id!==undefined);
-  S.models.forEach(m=>{
-    if(!m.sizes||typeof m.sizes!=='object'||Array.isArray(m.sizes))m.sizes={};
-    for(const k in m.sizes){const v=Number(m.sizes[k]);m.sizes[k]=isFinite(v)?v:0}
-    if(m.name==null)m.name='';
-  });
-  S.ships=S.ships.filter(s=>s&&typeof s==='object'&&s.id!==undefined);
-  S.ships.forEach(s=>{if(!Array.isArray(s.history))s.history=[];if(!s.cat)s.cat='unknown'});
-  S.charges=S.charges.filter(c=>c&&typeof c==='object');
-}
-
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const zrId=k=>'zr-'+String(k).replace(/[^\w.-]/g,'_');
 const $=s=>document.querySelector(s);
@@ -425,21 +403,6 @@ const sortSizes=o=>Object.keys(o).sort((a,b)=>parseFloat(a)-parseFloat(b)||a.loc
 const CAT={pending:'Not shipped yet',ready:'Ready to ship',out:'Shipped',delivered:'Delivered',toReturn:'Returning',returned:'Returned',received:'Back in stock',swapped:'Swapped',unknown:'Other'};
 const ACTIVE=c=>c==='pending'||c==='ready'||c==='out'||c==='unknown';
 const RET=c=>c==='toReturn'||c==='returned';
-/* new orders of the day + dispatch (orders that left your stock) */
-const dayStart=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
-const orderKey=s=>s.tracking||s.id;
-const isNewToday=s=>!s.dispatched&&!s.exchange&&ACTIVE(s.cat)&&(s.createdAt||0)>=dayStart();
-const newOrdersCount=()=>new Set(S.ships.filter(isNewToday).map(orderKey)).size;
-const dispatchedCount=()=>new Set(S.ships.filter(s=>s.dispatched).map(orderKey)).size;
-function dispatchLinesOf(s){return s.tracking?S.ships.filter(x=>x.tracking===s.tracking):[s]}
-function setDispatched(s,on){
-  const t=Date.now();
-  dispatchLinesOf(s).forEach(l=>{
-    if(on){l.dispatched=t;l.history=l.history||[];l.history.push({at:t,cat:l.cat,note:'Dispatched'})}
-    else delete l.dispatched;
-  });
-}
-function actDispatch(id,on){const s=S.ships.find(x=>x.id===id);if(!s)return;setDispatched(s,on);save();render();toast(on?'Dispatched':'Dispatch undone')}
 function prettyState(t){t=String(t||'').trim();if(!t)return'';if(/[_]/.test(t))t=t.replace(/_+/g,' ');else if(/[a-z][A-Z]/.test(t))t=t.replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase();return t.charAt(0).toUpperCase()+t.slice(1)}
 
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
@@ -482,6 +445,78 @@ function mapZR(name){
   if(/(reaffect|reexpedi|redispatch|reattribu|redistribu|transit|outfordelivery|sortie?enlivraison|enlivraison|hub|transfer|dispatch|expedie|shipped|ramasse|pickedup|attempt|tentative|echec|failed|station|centre|wilaya|confirmeaubureau|bureau|alert|reporte|postpone|livreur|ondelivery|enroute|encours)/.test(n))return'out';
   return'unknown';
 }
+/* ================= delivery company (E-com Delivery or ZR Express) ================= */
+const isEcom=()=>(S.settings.provider||'ecom')==='ecom';
+const CN=()=>isEcom()?'E-com Delivery':'ZR Express', CS=()=>isEcom()?'E-com':'ZR';
+const courierReady=()=>isEcom()?!!(S.settings.ecomKey&&S.settings.ecomToken):!!(S.settings.apiKey&&S.settings.tenant);
+const isCourier=x=>x&&(x.source==='zr'||x.source==='ecom');
+let ecomCalls=[],ecomRemaining=null;
+async function ecom(path,params){
+  const s=S.settings;
+  if(!s.ecomKey||!s.ecomToken)throw new Error('Add your E-com Delivery KEY and Token in Settings first.');
+  // stay under 50 requests/minute
+  const now=Date.now();ecomCalls=ecomCalls.filter(t=>now-t<60e3);
+  if(ecomCalls.length>=40||(ecomRemaining!==null&&ecomRemaining<6)){const e=new Error('E-com Delivery: pausing a moment to respect the request limit');e.rate=true;throw e}
+  ecomCalls.push(now);
+  const base=(s.proxyUrl||'').trim().replace(/\/+$/,'');
+  const q=new URLSearchParams(Object.assign({path},params||{}));
+  const r=await fetch(base+'/api/ecom?'+q,{headers:{'x-ecom-key':s.ecomKey.trim(),'x-ecom-token':s.ecomToken.trim(),Accept:'application/json'}});
+  const rem=r.headers.get('X-RateLimit-Remaining-1min');if(rem!=null)ecomRemaining=+rem;
+  const txt=await r.text();let j;try{j=JSON.parse(txt)}catch(_){j={raw:txt}}
+  if(!r.ok){const msg=r.status===401?'KEY or Token not accepted (check them, or regenerate the Token)':r.status===429?'request limit reached, it continues in a minute':(j.message||j.error||j.detail||txt.slice(0,200)||('HTTP '+r.status));
+    const e=new Error('E-com Delivery: '+msg+' ('+r.status+')');e.data=j;e.rate=r.status===429;throw e}
+  return j;
+}
+const pick=(o,...ks)=>{for(const k of ks){const v=k.split('.').reduce((a,x)=>a==null?a:a[x],o);if(v!=null&&v!=='')return v}return undefined};
+const nameOf=v=>v&&typeof v==='object'?(v.nom||v.name||v.libelle||v.label||v.title||''):(v==null?'':String(v));
+function ecomList(d){return Array.isArray(d)?d:(d.data&&Array.isArray(d.data)?d.data:(d.data&&Array.isArray(d.data.data)?d.data.data:(d.colis||d.items||d.results||d.parcels||[])))}
+function ecomMore(d,page,items){
+  const m=d.meta||(d.data&&!Array.isArray(d.data)?d.data:null)||d.pagination||d;
+  const last=m&&(m.last_page||m.lastPage||m.total_pages||m.totalPages||m.pages);
+  if(last)return page<last;
+  if(d.links&&d.links.next!==undefined)return!!d.links.next;
+  if(m&&m.next_page_url!==undefined)return!!m.next_page_url;
+  const total=m&&(m.total||m.count);if(total)return page*items.length<total;
+  return items.length>=50;
+}
+// situation number -> name, from E-com's own list (refreshed once a day)
+async function loadSituations(){
+  const s=S.settings;if(s.ecomSit&&Date.now()-(s.ecomSitAt||0)<864e5)return;
+  try{const d=await ecom('situations');const L=ecomList(d);const M={};
+    (L.length?L:Object.entries(d).map(([k,v])=>({id:k,nom:v}))).forEach(x=>{const id=pick(x,'id','code','situation','value');const n=nameOf(pick(x,'nom','name','libelle','label','title','situation'));if(id!=null&&n)M[id]=n});
+    if(Object.keys(M).length){s.ecomSit=M;s.ecomSitAt=Date.now()}}catch(_){}
+}
+function ecomState(p){
+  const v=pick(p,'situation','situation_id','etat','statut','status','state');
+  let id=null,name='';
+  if(v&&typeof v==='object'){id=pick(v,'id','code');name=nameOf(v)}else if(v!=null&&/^\d+$/.test(String(v)))id=+v;else name=String(v||'');
+  if(!name)name=pick(p,'situation_nom','situation_name','situation_libelle','etat_nom','statut_nom','status_name')||'';
+  if(!name&&id!=null&&S.settings.ecomSit)name=S.settings.ecomSit[id]||'';
+  let cat=name?mapZR(name):'unknown';
+  if(cat==='unknown'&&id!=null){if([7,14,15].includes(+id))cat='delivered';else if([5,6].includes(+id))cat='toReturn'}
+  return{name:name||(id!=null?'Situation '+id:''),cat,id};
+}
+function readEcom(p){
+  const tracking=String(pick(p,'tracking','tracking_number','code_tracking','num_tracking','numero_suivi','tracking_code','reference','ref','code','id')||'');
+  const st=ecomState(p),note=String(pick(p,'remarque','note','commentaire','observation','remarks','comment')||'').trim();
+  const rawProd=pick(p,'produits','produit','products','articles','article','designation','product','contenu','content');
+  let prods=[];
+  if(Array.isArray(rawProd))prods=rawProd.map(x=>({name:cleanProduct(prodName(x)),size:prodSize(x),qty:Number(x&&(x.quantity||x.qty||x.quantite||x.qte))||1,sku:(x&&(x.sku||x.reference))||'',price:(x&&(x.prix||x.price||x.unitPrice))||''})).filter(x=>x.name&&!isJunk(x.name));
+  else if(rawProd)prods=splitDescription(String(rawProd)).map(x=>Object.assign(x,{qty:x.qty||Number(pick(p,'quantite','qte','quantity'))||1}));
+  if(!prods.length)prods=[{name:'',size:'',qty:1,sku:'',price:''}];
+  const ex=pick(p,'echange','exchange','is_echange','is_exchange','type_echange');
+  const customer=pick(p,'nom_client','client.nom','client.name','destinataire','nom','name','customer.name')||(typeof p.client==='string'?p.client:'');
+  return{zrId:String(pick(p,'id')||tracking),tracking,state:st.name,cat:st.cat,src:'ecom',
+    customer:String(customer||''),phone:String(pick(p,'telephone','tel','phone','mobile','telephone_client','client.telephone','client.phone')||''),
+    city:[nameOf(pick(p,'commune','commune_nom','commune_name')),nameOf(pick(p,'wilaya','wilaya_nom','wilaya_name'))].filter(Boolean).join(', '),
+    amount:pick(p,'montant','prix','total','cod','montant_total','price','amount')||'',created:pick(p,'created_at','date_creation','createdAt','date','created')||'',
+    prods,note,exch:(ex&&ex!=='0'&&ex!==0&&ex!==false)||isExch(p,note),swap:isSwap(p,note),swapRef:swapRef(p,note),back:backProducts(p)};
+}
+async function courierGet(id){ // one parcel, any delivery company
+  if(isEcom()){const d=await ecom('colis/'+encodeURIComponent(id));const x=d&&(d.data&&!Array.isArray(d.data)?d.data:(d.colis&&!Array.isArray(d.colis)?d.colis:d));if(x&&typeof x==='object')x.__ecom=1;return x}
+  const d=await zr('parcels/'+encodeURIComponent(id));return d&&(d.data&&!Array.isArray(d.data)?d.data:d);
+}
+async function courierHistory(id){if(isEcom()){for(const sfx of['historique','history','suivi']){try{return await ecom('colis/'+encodeURIComponent(id)+'/'+sfx)}catch(e){if(e.rate)throw e}}return null}return zr('parcels/'+encodeURIComponent(id)+'/state-history')}
 function apiBase(){
   const s=S.settings;
   if(s.mode==='direct')return p=>'https://api.zrexpress.app/api/v1/'+p;
@@ -498,6 +533,7 @@ async function zr(path,body){
 }
 function parcelsOf(d){return d.items||d.data||d.results||d.parcels||d.value||(Array.isArray(d)?d:[])}
 function readParcel(p){
+  if(p&&p.__ecom)return readEcom(p);
   const list=p.orderedProducts||p.products||p.items||p.orderItems||p.parcelProducts||[];
   let prods=(Array.isArray(list)?list:[]).map(x=>({name:cleanProduct(prodName(x)),size:prodSize(x),qty:Number(x&&(x.quantity||x.qty||x.quantite))||1,sku:(x&&(x.productSku||x.sku||x.reference))||'',price:(x&&(x.unitPrice||x.price||x.prix))||''}))
     .filter(x=>x.name&&!isJunk(x.name));
@@ -611,7 +647,7 @@ function ensureProduct(name,price,explicit,forceName,forceSize){
 function productGroups(){
   const G=new Map();
   S.ships.forEach(sh=>{
-    if(!sh.product||sh.source!=='zr'||isJunk(sh.product))return;
+    if(!sh.product||!isCourier(sh)||isJunk(sh.product))return;
     const key=norm(sh.product)+'|'+norm(sh.productSize||'');
     let g=G.get(key);if(!g){const pp=parseProduct(sh.product,sh.productSize);g={key,raw:sh.product+(sh.productSize?' · '+sh.productSize:''),name:pp.name,size:pp.size,price:sh.unitPrice,ships:[],orders:0};G.set(key,g)}
     g.ships.push(sh);g.orders+=sh.qty||1;
@@ -639,7 +675,7 @@ function importProducts(){
 function repairProducts(silent){
   // forget product names taken from order notes, remove stock items made from them (never given stock), read products again
   const bad=S.models.filter(m=>m.fromZR&&!m.photo&&Object.values(m.sizes).every(v=>v<=0)),ids=new Set(bad.map(m=>m.id));
-  S.ships.forEach(sh=>{if(sh.source!=='zr')return;if(ids.has(sh.modelId)){sh.modelId='';sh.size='';sh.stockTaken=false}
+  S.ships.forEach(sh=>{if(!isCourier(sh))return;if(ids.has(sh.modelId)){sh.modelId='';sh.size='';sh.stockTaken=false}
     if(!sh.modelId){if(sh.product&&!sh.note)sh.note=sh.product;sh.product='';sh.productSize='';sh.review=true}});
   S.models=S.models.filter(m=>!ids.has(m.id));S.sync.dt={};S.settings.zrDetailSample='';
   S.settings.reviewAfter=true;
@@ -666,7 +702,7 @@ function resetAutoProducts(){
 
 /* ----- one ZR parcel -> order lines ----- */
 function upsertParcel(raw,legacy,res){
-  const p=readParcel(raw),cat=mapZR(p.state),auto=S.settings.autoImport!==false;
+  const p=readParcel(raw),cat=p.cat||mapZR(p.state),auto=S.settings.autoImport!==false;
   p.prods.forEach((pr,i)=>{
     const key=p.tracking+'#'+i;
     let sh=S.ships.find(x=>x.key===key);
@@ -676,7 +712,7 @@ function upsertParcel(raw,legacy,res){
       if(pr.size&&g.modelId){const m=model(g.modelId);if(m&&!norm(pr.name).includes(norm(m.name)))g={modelId:'',size:''};else g.size=pr.size}
       if((!g.modelId||!g.size)&&auto&&!legacy&&pr.name){const e=ensureProduct(pr.name,pr.price,pr.size);g=e;if(e.created)res.products++}
       else if(g.modelId&&g.size){const m=model(g.modelId);if(m&&!(g.size in m.sizes))m.sizes[g.size]=0}
-      sh={id:zrId(key),key,source:'zr',tracking:p.tracking,zrId:p.zrId,product:pr.name,productSize:pr.size,note:p.note,unitPrice:pr.price,qty:pr.qty,modelId:g.modelId,size:g.size,
+      sh={id:zrId(key),key,source:p.src||'zr',tracking:p.tracking,zrId:p.zrId,product:pr.name,productSize:pr.size,note:p.note,unitPrice:pr.price,qty:pr.qty,modelId:g.modelId,size:g.size,
           customer:p.customer,phone:p.phone,city:p.city,amount:p.amount,swap:p.swap&&!p.exch,swapRef:p.exch?'':p.swapRef,exchange:p.exch,exchangeOf:p.exch?p.swapRef:'',backRaw:i===0?p.back:[],zrState:p.state,cat:'',stockTaken:false,legacy:!!legacy,isNew:!legacy,
           createdAt:Date.parse(p.created)||Date.now(),history:[]};
       S.ships.push(sh);setCat(sh,cat,prettyState(p.state));take(sh);res.added++;
@@ -718,12 +754,37 @@ async function fillDetails(items){
   }
   detailNote='';
 }
+async function fillEcomDetails(items){ // read products from the full parcel when the list doesn't include them
+  const T=S.sync.dt=S.sync.dt||{};
+  const need=items.filter(r=>{const p=readEcom(r);return!p.prods[0].name&&p.tracking&&!S.ships.some(x=>x.tracking===p.tracking&&x.product)&&(T[p.tracking]||0)<2}).slice(0,20);
+  for(const r of need){const tr=readEcom(r).tracking;T[tr]=(T[tr]||0)+1;
+    try{const full=await courierGet(tr);if(full&&typeof full==='object'){if(!S.settings.zrDetailSample)S.settings.zrDetailSample=JSON.stringify(full,null,1).slice(0,5000);Object.assign(r,full)}}catch(e){if(e.rate)break}}
+}
+async function ecomFetch(first,res,full){
+  await loadSituations();
+  let lastFirst='';const pages=full?40:2;
+  for(let page=1;page<=pages;page++){
+    let d;try{d=await ecom('colis',{page,per_page:100})}catch(e){if(e.rate&&page>1)break;throw e}
+    const items=ecomList(d);if(!items.length)break;
+    const ft=readEcom(items[0]).tracking;if(ft&&ft===lastFirst)break;lastFirst=ft; // the API ignored the page number
+    if(page===1)S.settings.zrSample=JSON.stringify(items[0],null,1).slice(0,4000);
+    items.forEach(x=>x.__ecom=1);
+    detailNote=`Reading page ${page}`;render.header();
+    await fillEcomDetails(items);
+    for(const raw of items)upsertParcel(raw,first,res);
+    res.exch=(res.exch||0)+resolveExchanges();res.swaps=(res.swaps||0)+autoLinkSwaps();
+    if(!ecomMore(d,page,items))break;
+  }
+  detailNote='';
+  if(full)S.settings.lastFullSync=Date.now();
+}
 let syncing=false;
-async function sync(silent){
+async function sync(silent,full){
   if(syncing)return;syncing=true;render.header();if(tab!=='stock'&&tab!=='settings')render();
-  const res={added:0,changed:0,returned:0,products:0,cancelled:[],delivered:[]};const first=!S.settings.countFrom;
+  const res={added:0,changed:0,returned:0,products:0,cancelled:[],delivered:[]};const FK=isEcom()?'countFromEcom':'countFrom',first=!S.settings[FK];
   try{
-    for(let page=1;page<=50;page++){
+    if(isEcom())await ecomFetch(first,res,full||first||Date.now()-(S.settings.lastFullSync||0)>30*60e3);
+    else for(let page=1;page<=50;page++){
       const d=await zr('parcels/search',{pageNumber:page,pageSize:100});
       const items=parcelsOf(d);
       if(page===1&&items[0])S.settings.zrSample=JSON.stringify(items[0],null,1).slice(0,4000);
@@ -734,7 +795,7 @@ async function sync(silent){
       const more=d.hasNext??d.hasNextPage??(d.totalPages?page<d.totalPages:(d.totalCount?page*100<d.totalCount:items.length===100));
       if(!more||!items.length)break;
     }
-    S.settings.lastSync=Date.now();S.settings.lastError='';if(first){S.settings.countFrom=Date.now();touchSettings()}save();
+    S.settings.lastSync=Date.now();S.settings.lastError='';if(first){S.settings[FK]=Date.now();touchSettings()}save();
     if((first||S.settings.reviewAfter||$('#sheet').classList.contains('open')&&$('#sheet h2')&&/Products from ZR/.test($('#sheet h2').textContent))&&productGroups().some(g=>g.todo.length)){S.settings.reviewAfter=false;setTimeout(importProducts,300)}
     const parts=[];
     if(first)parts.push(`${res.added} order line(s) imported`);else if(res.added)parts.push(`${res.added} new order(s)`);
@@ -745,10 +806,10 @@ async function sync(silent){
     if(res.exch&&!first)parts.push(`${res.exch} exchange(s)`);
     if(res.swaps)parts.push(`${res.swaps} swap(s) found`);else if(!first&&swapSuggestions().length)parts.push(`${swapSuggestions().length} possible swap(s) to check`);
     if(!first&&res.changed&&!res.added)parts.push(`${res.changed} status update(s)`);
-    if(parts.length)toast('ZR Express: '+parts.join(', '));else if(!silent)toast('ZR Express: everything is up to date');
+    if(parts.length)toast(CN()+': '+parts.join(', '));else if(!silent)toast(CN()+': everything is up to date');
     if(res.added&&!first&&navigator.vibrate)navigator.vibrate([60,60,60]);
   }catch(e){
-    console.error(e);
+    console.error(e);if(e.rate&&silent){syncing=false;render();return}
     if(!silent)toast(e.message.length>120?e.message.slice(0,120)+'…':e.message);
     S.settings.lastError=e.message+(e.data?'\n'+JSON.stringify(e.data).slice(0,600):'');save();
   }finally{syncing=false;render()}
@@ -766,7 +827,7 @@ const ALL_COLS=['models','ships','charges'];
 const isWorker=()=>!!(S.cloud&&S.cloud.role==='worker'&&cloud.user!==null);
 const dataUid=()=>isWorker()&&S.cloud.owner?S.cloud.owner:(cloud.user&&cloud.user.uid);
 const syncCols=()=>isWorker()?['models']:ALL_COLS;
-const SYNCED_SETTINGS=['notifyDelivered','rates','apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','autoImport'];
+const SYNCED_SETTINGS=['countFromEcom','provider','ecomKey','ecomToken','notifyDelivered','rates','apiKey','tenant','mode','proxyUrl','countFrom','returnFee','swapFee','exchangeFee','vapid','notifyCancel','autoImport'];
 const isEmpty=v=>v===undefined||v===null||v==='';
 function touchSettings(){S.settings._ts=Date.now();S.sync.settingsDirty=true;setTimeout(syncSettingsNow,0)}
 /* sync engine v2: every device keeps the version it last agreed on with the cloud ("base").
@@ -777,7 +838,7 @@ const isMap=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 function stable(v){if(Array.isArray(v))return'['+v.map(stable).join(',')+']';if(isMap(v))return'{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v)}
 const strip=r=>{if(!isMap(r))return r;const o={};for(const k in r)if(k!=='_ts'&&k!=='_srv')o[k]=r[k];return o};
 const sameV=(a,b)=>stable(a)===stable(b);
-const sameRec=(a,b)=>stable(strip(a))===stable(strip(b));
+const sameRec=(a,b)=>{const x=strip(a),y=strip(b);return JSON.stringify(x)===JSON.stringify(y)||stable(x)===stable(y)};
 const DELF={__del:1};
 function diffRec(base,cur){
   const out={},a0=strip(base)||{},b0=strip(cur)||{};
@@ -832,7 +893,7 @@ function startSync(){
   for(const col of syncCols()){
     const ref=F.collection(db,'users',uid,col);
     const q=since[col]?F.query(ref,F.where('_srv','>',F.Timestamp.fromMillis(since[col]-(window.SYNC_MARGIN??120000)))):ref;
-    unsub.push(F.onSnapshot(q,snap=>{try{applyRemote(col,snap)}catch(e){console.error('sync apply',e);cloud.state='error';cloud.err='Sync problem: '+e.message;try{render()}catch(_){}}},onErr));
+    unsub.push(F.onSnapshot(q,snap=>applyRemote(col,snap),onErr));
   }
   if(!isWorker())unsub.push(F.onSnapshot(F.doc(db,'users',uid,'meta','settings'),d=>{
     const r=d.exists()?d.data():null;
@@ -847,7 +908,7 @@ function startSync(){
     }
     if(newer)S.settings._ts=r._ts;
     if(needPush){S.sync.settingsDirty=true;syncSettingsNow()}
-    if(changed){save();render();if(S.settings.apiKey&&S.settings.tenant&&!S.settings.lastSync)autoSync(true)}
+    if(changed){save();render();if(courierReady()&&!S.settings.lastSync)autoSync(true)}
   },onErr));
   pushChanges();
 }
@@ -1002,24 +1063,24 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync=newSync();S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
-const APP_VERSION='18.0';
+const APP_VERSION='19.0';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
-  return`<div>ZR key on this device: ${s.apiKey&&s.tenant?yes:no}</div>
+  return`<div>${CS()} key on this device: ${courierReady()?yes:no}</div>
     <div>ZR key saved online: ${c?(c.key?yes:no):'<span style="color:var(--mute)">tap Check</span>'}</div>
     ${c?`<div>Orders online: <b>${c.ships}</b>, on this device: <b>${S.ships.length}</b></div>`:''}
     ${cloud.err?`<div style="color:var(--bad)">Last problem: ${esc(cloud.err)}</div>`:''}
     <div style="color:var(--mute)">App version ${APP_VERSION}</div>
-    ${s.apiKey&&s.tenant&&c&&!c.key?`<button class="btn sm acc" style="margin-top:8px" onclick="S.sync.settingsDirty=true;syncSettingsNow().then(checkCloud).catch(e=>toast(e.message))">Share this device’s ZR key</button>`:''}
-    ${(!s.apiKey||!s.tenant)&&c&&c.key?`<button class="btn sm acc" style="margin-top:8px" onclick="pullSettings()">Get the ZR key from online</button>`:''}`;
+    ${courierReady()&&c&&!c.key?`<button class="btn sm acc" style="margin-top:8px" onclick="S.sync.settingsDirty=true;syncSettingsNow().then(checkCloud).catch(e=>toast(e.message))">Share this device’s ZR key</button>`:''}
+    ${!courierReady()&&c&&c.key?`<button class="btn sm acc" style="margin-top:8px" onclick="pullSettings()">Get the ZR key from online</button>`:''}`;
 }
 async function checkCloud(){
   if(!fb||!cloud.user||isWorker())return;const{F,db}=fb,uid=dataUid();const el=$('#diag');if(el)el.innerHTML='<span class="spin"></span> Checking';
   try{
     const d=await F.getDoc(F.doc(db,'users',uid,'meta','settings'));const r=d.exists()?d.data():{};
     let ships='?';try{const a=await F.getCountFromServer(F.collection(db,'users',uid,'ships'));ships=a.data().count}catch(_){}
-    cloudCheck={key:!!(r.apiKey&&r.tenant),ships,r,at:Date.now()};
+    cloudCheck={key:!!((r.provider||'ecom')==='ecom'?(r.ecomKey&&r.ecomToken):(r.apiKey&&r.tenant)),ships,r,at:Date.now()};
   }catch(e){cloud.err=(e.code?e.code+': ':'')+e.message;cloudCheck=null}
   const e2=$('#diag');if(e2)e2.innerHTML=diagText();
 }
@@ -1036,7 +1097,7 @@ window.addEventListener('online',()=>{if(S.cloud&&S.cloud.config&&!fb)fbInit();e
 
 /* ================= cancellations & notifications ================= */
 function findReason(parcel,history){
-  const keys=['cancellationReason','cancelReason','refusalReason','returnReason','failureReason','failedReason','reason','motif','lastStateComment','stateComment','lastComment','comment'];
+  const keys=['cancellationReason','cancelReason','refusalReason','returnReason','failureReason','failedReason','reason','motif','motif_retour','raison','raison_retour','motif_annulation','remarque_livreur','commentaire_livreur','lastStateComment','stateComment','lastComment','comment'];
   const val=o=>{if(!o||typeof o!=='object')return'';for(const k of keys){let v=o[k];if(v&&typeof v==='object')v=v.name||v.label||v.description||v.text||'';if(v&&String(v).trim())return String(v).trim()}return''};
   const list=Array.isArray(history)?history:(history&&(history.items||history.data||history.results))||[];
   const latest=[...list].sort((a,b)=>Date.parse(b.createdAt||b.date||0)-Date.parse(a.createdAt||a.date||0));
@@ -1044,8 +1105,9 @@ function findReason(parcel,history){
   return val(parcel)||val(parcel&&parcel.state)||'';
 }
 async function fetchReason(sh){
-  try{const h=await zr('parcels/'+encodeURIComponent(sh.zrId||sh.tracking)+'/state-history');const r=findReason(null,h);if(r)return r}catch(_){}
-  try{const p=await zr('parcels/'+encodeURIComponent(sh.zrId||sh.tracking));const d=p&&(p.data&&!Array.isArray(p.data)?p.data:p);return findReason(d,d&&d.stateHistory)}catch(_){}
+  const id=isEcom()?sh.tracking:(sh.zrId||sh.tracking);
+  try{const h=await courierHistory(id);const r=findReason(null,h);if(r)return r}catch(_){}
+  try{const d=await courierGet(id);return findReason(d,d&&(d.stateHistory||d.historique))}catch(_){}
   return'';
 }
 async function handleCancellations(list){
@@ -1131,7 +1193,8 @@ function notifCard(){
     <label class="tog"><input type="checkbox" ${s.notifyDelivered!==false?'checked':''} onchange="S.settings.notifyDelivered=this.checked;touchSettings();save();linkFlagsChanged()"> Notify me when an order is delivered</label>
     <label class="tog"><input type="checkbox" ${s.notifyCancel!==false?'checked':''} onchange="S.settings.notifyCancel=this.checked;touchSettings();save();linkFlagsChanged()"> Notify me when a client cancels an order</label>
     <details style="margin-top:12px" ${v&&!s.hookUrl?'open':''}><summary class="sect" style="font-size:15px">Also when the app is closed</summary>
-      <div class="hint">While the app is open it checks ZR every minute. To be notified with the app closed, ZR must tell your Vercel site directly. One-time setup:</div>
+      ${isEcom()?`<div class="box">With E-com Delivery, notifications arrive while the app is open (it checks every 2 minutes). Alerts with the app closed need E-com to send status updates to your site (a “webhook”); ask them at Contact@toncolis.com whether they offer it, and I can connect it.</div>`:''}
+      <div class="hint ${isEcom()?'hidden':''}">While the app is open it checks ZR every minute. To be notified with the app closed, ZR must tell your Vercel site directly. One-time setup:</div>
       <div class="stepn"><b>1</b> ${v?'Your push keys are ready.':'<button class="btn sm acc" onclick="makeKeys()">Create push keys</button>'}</div>
       ${v?`<div class="stepn"><b>2</b> In Vercel, open your project → Settings → Environment Variables, add these four, then Redeploy:</div>
         <div class="envs">${envRow('VAPID_PUBLIC_KEY',v.pub)}${envRow('VAPID_PRIVATE_KEY',v.priv,true)}${s.apiKey?envRow('ZR_API_KEY',s.apiKey,true):''}${s.tenant?envRow('ZR_TENANT',s.tenant):''}</div>
@@ -1401,7 +1464,7 @@ async function takeSnapshot(reason,throttle,pre){
   L.unshift({at:Date.now(),reason,pairs:totalPairs(cur),models:cur,sig});L.splice(40);lastSnapAt=Date.now();
   try{const db=await idb();db.transaction(STORE,'readwrite').objectStore(STORE).put(L,'snaps')}catch(_){}
 }
-setInterval(()=>takeSnapshot('Automatic copy (every hour)'),60*60e3);
+if(!window.__RESCUE)setInterval(()=>takeSnapshot('Automatic copy (every hour)'),60*60e3);
 async function openSnaps(){
   const L=await loadSnaps();
   sheet(`<h2>Stock restore points<button class="x" onclick="closeSheet()">×</button></h2>
@@ -1630,7 +1693,7 @@ function stats(){
 }
 const da=n=>Math.round(n).toLocaleString('fr-DZ')+' DA';
 function vHome(){
-  const st=stats(),zrOk=S.settings.apiKey&&S.settings.tenant;
+  const st=stats(),zrOk=courierReady();
   return`${!zrOk?`<div class="box" style="margin-bottom:12px">${cloud.user?`Waiting for your ZR key from your other device. Open the app on the PC where you entered it, or see <a href="#" onclick="go('settings');return false">Settings → Online backup</a>.`:`Connect ZR Express in <a href="#" onclick="go('settings');return false">Settings</a>, or sign in to your Urban Drip account there to get your data from your other device.`}</div>`:''}
   <div class="seg"><button class="${homeMode==='overview'?'on':''}" onclick="homeMode='overview';render()">Overview</button><button class="${homeMode==='charges'?'on':''}" onclick="homeMode='charges';render()">Charges</button></div>
   <div class="tabs" style="margin-top:0">${PERIODS.map(([k,l])=>`<button class="${period===k?'on':''}" onclick="period='${k}';render()">${l}</button>`).join('')}</div>
@@ -1651,7 +1714,7 @@ function vHome(){
     <button class="kpi" onclick="orderFilter='all';go('orders')"><b>${st.orders}</b><span>orders</span><small>${st.active} in progress, ${st.delivered} delivered (${st.pairsSold} pair${st.pairsSold!==1?'s':''})</small></button>
     <button class="kpi" onclick="retFilter='returned';go('returns')"><b class="${st.returns?'r':''}">${st.returns}</b><span>returns</span><small>${st.waitingBack?`${st.waitingBack} not back in stock yet`:'all back in stock'}</small></button>
     <button class="kpi" onclick="retMode='exchanges';go('returns')"><b>${st.exchanges}</b><span>exchanges</span><small>${st.exWaiting?`${st.exWaiting} old pair${st.exWaiting>1?'s':''} still to come back`:'all old pairs back'}</small></button>
-    <button class="kpi" onclick="orderFilter='new';listLimit=60;go('orders')"><b>${newOrdersCount()}</b><span>new orders</span><small>today, not dispatched yet</small></button>
+    <button class="kpi" onclick="retMode='swaps';go('returns')"><b>${st.swaps}</b><span>swaps</span><small>returned pairs sent to new clients</small></button>
   </div>
   ${st.best.length?`<div class="card best"><div class="bhead">Best-selling models</div>
     ${st.best.map((b,i)=>{const top=Object.entries(b.sizes).sort((x,y)=>y[1]-x[1])[0];const max=Math.max(st.best[0].sold,1);
@@ -1668,6 +1731,16 @@ function vHome(){
   <div class="hint" style="margin-top:12px">Counted from your ZR Express orders created ${{today:'today',week:'in the last 7 days',month:'this month',all:'since you started'}[period]}. Earnings = amount of delivered orders, minus ${st.rf} DA per return, ${st.xf} DA per exchange, ${st.sf} DA per swap (fees in Settings) and your ad spend (Charges). Exchange parcels are not counted as new orders.</div>
   <div style="margin-top:12px">${syncButton()}</div>`}`;
 }
+
+/* ================= company name in texts ================= */
+// texts in the app were written for ZR Express; when E-com Delivery is selected they are shown with its name
+function relabel(node){
+  if(!isEcom()||!node)return;
+  const w=document.createTreeWalker(node,NodeFilter.SHOW_TEXT,null);let t;
+  while((t=w.nextNode())){const v=t.nodeValue;if(v&&v.indexOf('ZR')>=0&&!(t.parentNode&&/^(SCRIPT|STYLE|PRE|TEXTAREA)$/.test(t.parentNode.nodeName)))t.nodeValue=v.replace(/ZR Express/g,'E-com Delivery').replace(/\bZR\b(?![-\d_])/g,'E-com')}
+  if(node.querySelectorAll)node.querySelectorAll('[placeholder*="ZR"],[title*="ZR"]').forEach(e=>{['placeholder','title'].forEach(a=>{const v=e.getAttribute(a);if(v)e.setAttribute(a,v.replace(/ZR Express/g,'E-com Delivery').replace(/\bZR\b(?![-\d_])/g,'E-com'))})});
+}
+new MutationObserver(ms=>{if(!isEcom())return;ms.forEach(m=>{m.addedNodes.forEach(n=>relabel(n.nodeType===3?n.parentNode:n));if(m.type==='characterData')relabel(m.target.parentNode)})}).observe(document.body,{childList:true,subtree:true,characterData:true});
 
 /* ================= light / dark ================= */
 const THEME_ICON={auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16z" fill="currentColor"/></svg>',
@@ -1690,7 +1763,6 @@ let retMode='returns',tab='home',q='',oq='',orderFilter='all',retFilter='returne
 const FAB_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',FAB_SCAN='<svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h3v3H8zM13 13h3v3h-3zM13 9h3M8 15h3"/></svg>';
 render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge()};
 function render(){
-  fixState();
   const W=isWorker();document.body.classList.toggle('worker',W);if(W&&tab!=='stock'&&tab!=='settings')tab='stock';
   // stats
   let pairs=0;S.models.forEach(m=>Object.values(m.sizes).forEach(v=>pairs+=Math.max(0,v)));
@@ -1703,10 +1775,10 @@ function render(){
   const nS=swapSuggestions().length,rb=$('#retBadge');rb.hidden=!(nRet+nS);rb.textContent=nRet+nS;
   const ls=S.settings.lastSync;
   $('#syncInfo').innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing ZR'):(ls?'<span class="dot"></span>ZR '+ago(ls):''))+cloudBadge();
-  $('h1').textContent={home:homeMode==='charges'?'Charges':'Dashboard',stock:'Stock',orders:'Orders',returns:retMode==='swaps'?'Swaps':retMode==='exchanges'?'Exchanges':'Returns',dispatch:'Dispatch',settings:'Settings'}[tab];
+  $('h1').textContent={home:homeMode==='charges'?'Charges':'Dashboard',stock:'Stock',orders:'Orders',returns:retMode==='swaps'?'Swaps':retMode==='exchanges'?'Exchanges':'Returns',settings:'Settings'}[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  $('#fab').style.display=tab==='settings'||tab==='home'||(W&&tab!=='stock')||(tab==='returns'&&retMode!=='returns')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'||tab==='dispatch'?FAB_SCAN:FAB_PLUS;
-  $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='dispatch'?vDispatch():tab==='returns'?vReturns():vSettings();
+  $('#fab').style.display=tab==='settings'||tab==='home'||(W&&tab!=='stock')||(tab==='returns'&&retMode!=='returns')?'none':'';document.body.classList.toggle('home',tab==='home');$('#fab').innerHTML=tab==='returns'?FAB_SCAN:FAB_PLUS;
+  $('#view').innerHTML=tab==='home'?vHome():tab==='stock'?vStock():tab==='orders'?vOrders():tab==='returns'?vReturns():vSettings();
   if(tab==='stock'){const i=$('#q');if(i){i.value=q;i.oninput=e=>{q=e.target.value;$('#mlist').innerHTML=modelCards()}}}
   if(tab==='settings'&&cloud.user&&(!cloudCheck||Date.now()-cloudCheck.at>30000))setTimeout(checkCloud,50);
   if(tab==='orders'){const i=$('#oq');if(i){i.value=oq;i.oninput=e=>{oq=e.target.value;listLimit=60;$('#olist').innerHTML=orderList()}}}
@@ -1714,7 +1786,7 @@ function render(){
 function ago(t){const s=(Date.now()-t)/1000;if(s<60)return'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';return Math.round(s/86400)+' d ago'}
 
 function vStock(){
-  const n=!isWorker()&&S.ships.some(x=>x.source==='zr'&&x.product&&!x.modelId&&x.cat!=='received')?productGroups().filter(g=>g.todo.length).length:0;
+  const n=!isWorker()&&S.ships.some(x=>isCourier(x)&&x.product&&!x.modelId&&x.cat!=='received')?productGroups().filter(g=>g.todo.length).length:0;
   return (n?`<button class="banner" onclick="importProducts()"><b>${n} product${n>1?'s':''} from your ZR orders ${n>1?'aren’t':'isn’t'} in stock yet</b><span>Review and add them at 0 pairs</span></button>`:'')+`<div class="searchw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="search" id="q" placeholder="Search models" autocomplete="off"><button class="arrb" onclick="openArrange()" aria-label="Arrange brands and models" title="Arrange">${ARR_ICON}</button></div>
   ${brandChips()}
   <div class="list" id="mlist">${modelCards()}</div>`;
@@ -1742,29 +1814,26 @@ function modelCards(){
 }
 
 function syncButton(){
-  const zrOk=S.settings.apiKey&&S.settings.tenant;
+  const zrOk=courierReady();
   if(!zrOk)return`<div class="box">Connect ZR Express in <a href="#" onclick="go('settings');return false">Settings</a> and your orders will appear here automatically.</div>`;
   return`<button class="btn ghost syncbtn" onclick="sync()" ${syncing?'disabled':''}>${syncing?'<span class="spin"></span> Checking ZR Express':'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> Check ZR Express now'}</button>`;
 }
 function orderMatches(s){
   const f=orderFilter;
-  if(f==='unlinked'){if(s.modelId||s.cat==='received')return false}
-  else if(f==='new'){if(!isNewToday(s))return false}
-  else if(f==='dispatched'){if(!s.dispatched)return false}
-  else if(f!=='all'&&s.cat!==f)return false;
+  if(f==='unlinked')return!s.modelId&&s.cat!=='received';
+  if(f!=='all'&&s.cat!==f)return false;
   if(oq){const t=norm(oq);return norm([s.tracking,s.customer,s.phone,s.city,s.product,(model(s.modelId)||{}).name,s.size].join(' ')).includes(t)}
   return true;
 }
 function orderList(){
-  const list=S.ships.filter(orderMatches).sort((a,b)=>orderFilter==='dispatched'?(b.dispatched||0)-(a.dispatched||0):(b.createdAt||0)-(a.createdAt||0));
-  if(!list.length)return`<div class="empty">${SHOE}<b>No orders here</b>${oq?'Nothing matches your search.':orderFilter==='new'?'No new orders today. Orders created today and not dispatched yet show up here.':orderFilter==='dispatched'?'Orders you scan in the Dispatch tab show up here.':'New ZR Express orders appear here on their own.'}</div>`;
+  const list=S.ships.filter(orderMatches).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  if(!list.length)return`<div class="empty">${SHOE}<b>No orders here</b>${oq?'Nothing matches your search.':'New ZR Express orders appear here on their own.'}</div>`;
   return list.slice(0,listLimit).map(shipCard).join('')+(list.length>listLimit?`<button class="btn ghost" style="width:100%" onclick="listLimit+=60;$('#olist').innerHTML=orderList()">Show more (${list.length-listLimit} left)</button>`:'');
 }
 function vOrders(){
   const c={};S.ships.forEach(s=>c[s.cat]=(c[s.cat]||0)+1);
   const unl=S.ships.filter(s=>!s.modelId&&s.cat!=='received').length;
-  if(['pending','ready','swapped'].includes(orderFilter))orderFilter='all';
-  const f=[['all','All',S.ships.length],['new','New today',newOrdersCount()],['dispatched','Dispatched',dispatchedCount()],['out','Shipped',c.out],['delivered','Delivered',c.delivered],['toReturn','Returning',c.toReturn],['returned','Returned',c.returned]];
+  const f=[['all','All',S.ships.length],['pending','Not shipped yet',c.pending],['ready','Ready to ship',c.ready],['out','Shipped',c.out],['delivered','Delivered',c.delivered],['toReturn','Returning',c.toReturn],['returned','Returned',c.returned],['swapped','Swapped',c.swapped]];
   if(unl)f.push(['unlinked','Needs linking',unl]);
   return`<div class="searchw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="search" id="oq" placeholder="Search name, phone, tracking" autocomplete="off"></div>
     <div class="tabs">${f.map(([k,l,n])=>`<button class="${orderFilter===k?'on':''}" onclick="orderFilter='${k}';listLimit=60;render()">${l}${n?`<i>${n}</i>`:''}</button>`).join('')}</div>
@@ -1792,9 +1861,7 @@ function shipCard(s){
   const title=m?`${esc(m.name)}<span class="sz">${esc(s.size||'?')}</span>${s.qty>1?` <span style="color:var(--mute);font-size:14px">×${s.qty}</span>`:''}`:`<span style="color:var(--bad)">${esc(s.product||'Product not read yet')}</span>`;
   let acts='';
   if(RET(s.cat))acts+=`<button class="btn sm okb" onclick="act('${s.id}','recv')">Back in stock</button>`;
-  if(s.source!=='zr'&&ACTIVE(s.cat))acts+=`<button class="btn sm okb" onclick="act('${s.id}','del')">Delivered</button><button class="btn sm badb" onclick="act('${s.id}','ret')">Cancelled</button>`;
-  if(s.dispatched)acts+=`<button class="btn sm ghost" onclick="actDispatch('${s.id}',false)">Undo dispatch</button>`;
-  else if(ACTIVE(s.cat))acts+=`<button class="btn sm acc" onclick="actDispatch('${s.id}',true)">Dispatch</button>`;
+  if(!isCourier(s)&&ACTIVE(s.cat))acts+=`<button class="btn sm okb" onclick="act('${s.id}','del')">Delivered</button><button class="btn sm badb" onclick="act('${s.id}','ret')">Cancelled</button>`;
   if(s.phone)acts+=`<a class="btn sm ghost" href="tel:${esc(s.phone)}" onclick="event.stopPropagation()">Call</a>`;
   acts+=`<button class="btn sm ghost" onclick="openShip('${s.id}')">${m?'Details':'Link to model'}</button>`;
   const meta=[s.tracking?esc(s.tracking):'Shipped by hand',s.amount?Number(s.amount).toLocaleString('fr-DZ')+' DA':'',s.createdAt?new Date(s.createdAt).toLocaleDateString('fr-DZ',{day:'numeric',month:'short'}):''].filter(Boolean).map(x=>`<span>${x}</span>`).join('');
@@ -1802,7 +1869,6 @@ function shipCard(s){
     ${s.customer||s.city?`<div class="who">${esc(s.customer||'')}${s.city?`<span style="color:var(--mute)">${s.customer?', ':''}${esc(s.city)}</span>`:''}</div>`:''}
     <div class="meta">${meta}</div></div>
     <span class="pill p-${s.cat}">${s.isNew?'New · ':''}${CAT[s.cat]||s.cat}</span></div>
-    ${s.dispatched?`<span class="swaptag ex">Dispatched · ${new Date(s.dispatched).toLocaleString('fr-DZ',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span>`:''}
     ${s.exchange?`<span class="swaptag ex">Exchange${s.exchangeOf?' · for '+esc(s.exchangeOf):''}</span>`:''}${s.exchangedBy?`<span class="swaptag ex">Exchanged · see ${esc(s.exchangedBy)}</span>`:''}
     ${s.swapFrom?`<span class="swaptag">Swap · pair from ${esc(s.swapFrom)}</span>`:s.swappedTo?`<span class="swaptag">Swapped · pair sent to ${esc(s.swappedTo)}</span>`:s.swap?'<span class="swaptag">Swap</span>':''}
     ${s.zrState||s.note?`<div class="zrs">${s.zrState?`ZR status: <b>${esc(prettyState(s.zrState))}</b>`:''}${s.note?`<span class="note">Note: ${esc(s.note)}</span>`:''}${s.cancelReason?`<span class="why">Cancel reason: <b>${esc(s.cancelReason)}</b></span>`:''}</div>`:''}
@@ -1821,19 +1887,25 @@ function vSettings(){
   if(isWorker())return workerSettings();
   const s=S.settings;
   return`<div class="card">
-    <div class="sect">ZR Express connection</div>
-    <div class="hint">In your ZR Express dashboard, open your account settings → API, create an API key and copy your Tenant ID.</div>
+    <div class="sect">Delivery company</div>
+    <div class="seg" style="margin:8px 0 4px"><button class="${isEcom()?'on':''}" onclick="setProvider('ecom')">E-com Delivery</button><button class="${!isEcom()?'on':''}" onclick="setProvider('zr')">ZR Express</button></div>
+    ${isEcom()?`<div class="hint">In your E-com Delivery account, open the API page and copy the <b>KEY</b> and the <b>Token</b>.</div>
+    <label>KEY</label><input id="eKey" value="${esc(s.ecomKey||'')}" autocomplete="off" type="password">
+    <label>Token</label><input id="eTok" value="${esc(s.ecomToken||'')}" autocomplete="off" type="password">
+    <input id="sKey" type="hidden" value="${esc(s.apiKey)}"><input id="sTen" type="hidden" value="${esc(s.tenant)}">`:`<div class="hint">In your ZR Express dashboard, open your account settings → API, create an API key and copy your Tenant ID.</div>
     <label>API key (X-Api-Key)</label><input id="sKey" value="${esc(s.apiKey)}" autocomplete="off" type="password">
-    <label>Tenant ID (X-Tenant)</label><input id="sTen" value="${esc(s.tenant)}" autocomplete="off">
+    <label>Tenant ID (X-Tenant)</label><input id="sTen" value="${esc(s.tenant)}" autocomplete="off">`}
+    <div class="${isEcom()?'hidden':''}">
     <label>Connection</label>
     <select id="sMode"><option value="proxy" ${s.mode!=='direct'?'selected':''}>Through the app's relay (recommended)</option><option value="direct" ${s.mode==='direct'?'selected':''}>Direct to api.zrexpress.app</option></select>
+    </div>
     <label>Relay address (leave empty if the app is hosted on Vercel)</label><input id="sProxy" value="${esc(s.proxyUrl)}" placeholder="https://your-app.vercel.app">
-    <label class="tog"><input type="checkbox" id="sAuto" ${s.autoSync?'checked':''}> Check ZR for new orders automatically (every minute while the app is open)</label>
+    <label class="tog"><input type="checkbox" id="sAuto" ${s.autoSync?'checked':''}> Check ${CN()} for new orders automatically (every ${isEcom()?'2 minutes':'minute'} while the app is open)</label>
     <div class="grid3"><div><label>Per return (DA)</label><input id="sRF" inputmode="numeric" value="${s.returnFee??200}"></div><div><label>Per exchange (DA)</label><input id="sXF" inputmode="numeric" value="${s.exchangeFee??200}"></div><div><label>Per swap (DA)</label><input id="sSF" inputmode="numeric" value="${s.swapFee??100}"></div></div>
     <label class="tog"><input type="checkbox" id="sImp" ${s.autoImport!==false?'checked':''}> Add products from new ZR orders to stock automatically (at 0 pairs)</label>
     <div class="row" style="margin-top:12px"><button class="btn acc" onclick="saveSettings(true)">Save &amp; test</button><button class="btn ghost" onclick="saveSettings(false)">Save</button></div>
     <div id="testOut"></div>
-    ${S.ships.some(x=>x.source==='zr')?`<button class="btn ghost" style="width:100%;margin-top:10px" onclick="importProducts()">Review products from my ZR orders</button>`:''}
+    ${S.ships.some(isCourier)?`<button class="btn ghost" style="width:100%;margin-top:10px" onclick="importProducts()">Review products from my ZR orders</button>`:''}
     ${s.lastError?`<div class="box"><b>Last error</b><pre>${esc(s.lastError)}</pre></div>`:''}
   </div>
   <div class="card" style="margin-top:12px"><div class="sect">Appearance</div><div class="hint">Saved on this device only.</div>
@@ -1854,14 +1926,27 @@ function vSettings(){
   </div>`;
 }
 async function saveSettings(test){
+  if($('#eKey'))Object.assign(S.settings,{ecomKey:$('#eKey').value.trim(),ecomToken:$('#eTok').value.trim()});
   Object.assign(S.settings,{apiKey:$('#sKey').value.trim(),tenant:$('#sTen').value.trim(),mode:$('#sMode').value,proxyUrl:$('#sProxy').value.trim(),autoSync:$('#sAuto').checked,autoImport:$('#sImp').checked,returnFee:Math.max(0,parseFloat($('#sRF').value)||0),swapFee:Math.max(0,parseFloat($('#sSF').value)||0),exchangeFee:Math.max(0,parseFloat($('#sXF').value)||0)});
   touchSettings();save();
   if(!test)return toast('Saved');
   const o=$('#testOut');o.innerHTML='<div class="box"><span class="spin"></span> Testing…</div>';
-  try{const d=await zr('parcels/search',{pageNumber:1,pageSize:5});const it=parcelsOf(d);
+  try{
+    if(isEcom()){
+      await ecom('test');await loadSituations();const d=await ecom('colis',{page:1,per_page:5});const it=ecomList(d);it.forEach(x=>x.__ecom=1);
+      S.settings.lastError='';save();
+      const tot=pick(d,'meta.total','total','pagination.total','data.total');
+      o.innerHTML=`<div class="box" style="color:var(--ok)"><b>Connected to E-com Delivery ✓</b>${tot!=null?` — ${tot} parcel(s)`:''}${it[0]?`<br><span style="color:var(--mute)">Latest: ${esc(readParcel(it[0]).tracking)} · ${esc(readParcel(it[0]).state)}</span>`:''}${S.settings.ecomSit?`<br><span style="color:var(--mute)">${Object.keys(S.settings.ecomSit).length} statuses read</span>`:''}</div>`;
+      return;
+    }
+    const d=await zr('parcels/search',{pageNumber:1,pageSize:5});const it=parcelsOf(d);
     S.settings.lastError='';save();
     o.innerHTML=`<div class="box" style="color:var(--ok)"><b>Connected ✓</b> — ${d.totalCount??it.length} parcel(s) found.${it[0]?`<br><span style="color:var(--mute)">Latest: ${esc(readParcel(it[0]).tracking)} · ${esc(readParcel(it[0]).state)}</span>`:''}</div>`;
   }catch(e){o.innerHTML=`<div class="box" style="color:var(--bad)"><b>Failed</b><pre>${esc(e.message)}\n${e.data?esc(JSON.stringify(e.data).slice(0,500)):''}</pre>${S.settings.mode==='direct'?'Try “Through the app\'s relay”.':''}</div>`}
+}
+function setProvider(v){
+  if($('#eKey'))Object.assign(S.settings,{ecomKey:$('#eKey').value.trim(),ecomToken:$('#eTok').value.trim()});
+  S.settings.provider=v;S.settings.lastSync=0;touchSettings();save();render();
 }
 function exportData(){
   const b=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');
@@ -1967,13 +2052,13 @@ function openShip(id){
   <label class="tog"><input type="checkbox" id="lkEx" ${s.exchange?'checked':''}> This order is an exchange (size change, old pair comes back)</label>
   <label class="tog"><input type="checkbox" id="lkSw" ${s.swap?'checked':''}> This order is a swap (a returned pair sent to a new client)</label>
   <div class="row" style="margin-top:14px"><button class="btn acc" style="flex:1" onclick="saveShip('${s.id}')">Save</button><button class="btn badb" onclick="delShip('${s.id}')">Delete</button></div>
-  ${s.source==='zr'?`<button class="btn sm ghost" style="margin-top:12px" onclick="showRaw('${esc(s.zrId||s.tracking)}')">Show what ZR sends for this order</button><pre id="rawOut" class="box" style="display:none;max-height:50vh;overflow:auto;font-size:11px"></pre>`:''}
+  ${isCourier(s)?`<button class="btn sm ghost" style="margin-top:12px" onclick="showRaw('${esc(s.source==='ecom'?s.tracking:(s.zrId||s.tracking))}')">Show what ZR sends for this order</button><pre id="rawOut" class="box" style="display:none;max-height:50vh;overflow:auto;font-size:11px"></pre>`:''}
   ${(s.history||[]).length?`<label>History</label><div class="box" style="margin-top:0">${s.history.slice().reverse().map(h=>`${new Date(h.at).toLocaleString()} — ${CAT[h.cat]||h.cat}${h.note?' ('+esc(h.note)+')':''}`).join('<br>')}</div>`:''}`);
   fillSizes(s.size);
 }
 async function showRaw(id){
   const o=$('#rawOut');o.style.display='block';o.textContent='Loading…';
-  try{const p=await zr('parcels/'+encodeURIComponent(id));let h='';try{h=await zr('parcels/'+encodeURIComponent(id)+'/state-history')}catch(_){}
+  try{const p=await courierGet(id);let h='';try{h=await courierHistory(id)}catch(_){}
     o.textContent=JSON.stringify(p,null,1)+(h?'\n\n--- status history ---\n'+JSON.stringify(h,null,1):'');}
   catch(e){o.textContent=e.message}
 }
@@ -1999,14 +2084,14 @@ function delShip(id){
 
 
 /* ================= returns: scan the ZR label ================= */
-let scanStream=null,scanTimer=null,detector=null,scanCanvas=null,scanBusy=false,scanMode='return';
+let scanStream=null,scanTimer=null,detector=null,scanCanvas=null,scanBusy=false;
 function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(new Error('could not load scanner'));document.head.appendChild(e)})}
-async function openScanner(mode){
-  stopScan();scanBusy=false;scanMode=mode==='dispatch'?'dispatch':'return';const DP=scanMode==='dispatch';
-  sheet(`<h2>${DP?'Scan order to dispatch':'Scan returned parcel'}<button class="x" onclick="closeSheet()">×</button></h2>
+async function openScanner(){
+  stopScan();scanBusy=false;
+  sheet(`<h2>Scan returned parcel<button class="x" onclick="closeSheet()">×</button></h2>
     <div class="scanbox"><video id="scv" playsinline muted autoplay></video><div class="scanframe"></div></div>
-    <div class="hint" id="scmsg" style="text-align:center">Point the camera at the QR code on the ZR label.${DP?' The order moves to Dispatched.':''}</div>
-    <div class="row"><input id="scManual" placeholder="Or type the tracking number" autocomplete="off" onkeydown="if(event.key==='Enter')handleScan(this.value)"><button class="btn ghost" onclick="handleScan($('#scManual').value)">${DP?'Dispatch':'Find'}</button></div>`);
+    <div class="hint" id="scmsg" style="text-align:center">Point the camera at the QR code on the ZR label.</div>
+    <div class="row"><input id="scManual" placeholder="Or type the tracking number" autocomplete="off" onkeydown="if(event.key==='Enter')handleScan(this.value)"><button class="btn ghost" onclick="handleScan($('#scManual').value)">Find</button></div>`);
   try{
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('this browser has no camera access');
     scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
@@ -2049,65 +2134,25 @@ async function handleScan(text){
   if(scanBusy)return;const raw=String(text||'').trim();if(!raw)return toast('Scan or type a tracking number');
   scanBusy=true;stopScan();
   let lines=findOrderLines(raw);
-  if(!lines.length&&S.settings.apiKey&&S.settings.tenant){
+  if(!lines.length&&courierReady()){
     const m=$('#scmsg');if(m)m.innerHTML='<span class="spin"></span> Looking it up on ZR Express';
     for(const k of scanTokens(raw).filter(x=>/^[\w-]{6,}$/.test(x)).slice(0,4)){
-      try{const d=await zr('parcels/'+encodeURIComponent(k));const p=d&&(d.data&&!Array.isArray(d.data)?d.data:d);
+      try{const p=await courierGet(k);
         if(p&&(p.trackingNumber||p.id)){const r={added:0,changed:0,returned:0,products:0};const pp=upsertParcel(p,true,r);save();lines=S.ships.filter(s=>s.tracking===pp.tracking);if(lines.length)break}}catch(_){}
     }
   }
   scanBusy=false;
   if(!lines.length){
     sheet(`<h2>Parcel not found<button class="x" onclick="closeSheet()">×</button></h2>
-      <div class="box">No order matches <b>${esc(raw.slice(0,80))}</b>.${S.settings.apiKey?' It wasn’t found on ZR Express either.':''}</div>
+      <div class="box">No order matches <b>${esc(raw.slice(0,80))}</b>.${courierReady()?' It wasn’t found on '+CN()+' either.':''}</div>
       <div class="hint">Check that this is a ZR Express label from your account, or type the tracking number printed under the code.</div>
-      <button class="btn acc" style="width:100%;margin-top:10px" onclick="openScanner('${scanMode}')">Scan again</button>`);
+      <button class="btn acc" style="width:100%;margin-top:10px" onclick="openScanner()">Scan again</button>`);
     return;
   }
-  if(scanMode==='dispatch')return showDispatch(lines);
   let L0=lines[0];
   if(!L0.exchange&&L0.exchangedBy&&!lines.some(x=>RET(x.cat)))L0=linesOf(L0.exchangedBy)[0]||L0; // old label of an exchanged order
   if(L0.exchange&&!RET(L0.cat))return showExchange(L0.tracking);
   showReturn(L0.tracking);
-}
-
-/* ================= dispatch: scan the QR code when an order leaves your stock ================= */
-function dispLines(lines){return lines.map(s=>{const m=model(s.modelId);return`<div class="rline"><div style="flex:1;min-width:0"><div class="t">${m?`${esc(m.name)} <span class="szb">${esc(s.size)}</span>${(s.qty||1)>1?' ×'+s.qty:''}`:`<span style="color:var(--bad)">${esc(s.product||'Unknown product')}</span>`}</div></div></div>`}).join('')}
-function dispatchGo(id){const s=S.ships.find(x=>x.id===id);if(s)showDispatch(dispatchLinesOf(s),true)}
-function showDispatch(lines,force){
-  const L0=lines[0],tr=L0.tracking||'';
-  const info=`<div class="box"><b>${esc(tr||'Order')}</b><br>${esc(L0.customer||'')}${L0.city?', '+esc(L0.city):''}${L0.zrState?`<br>ZR status: <b>${esc(prettyState(L0.zrState))}</b>`:''}</div><div class="rlines">${dispLines(lines)}</div>`;
-  const next=`<button class="btn ghost" style="width:100%;margin-top:8px" onclick="openScanner('dispatch')">Scan next order</button>`;
-  const at=t=>new Date(t).toLocaleString('fr-DZ',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-  if(L0.dispatched&&!force){
-    sheet(`<h2>Already dispatched<button class="x" onclick="closeSheet()">×</button></h2>${info}
-      <div class="box" style="color:var(--warn);font-weight:650">This order was dispatched on ${at(L0.dispatched)}.</div>
-      <button class="btn badb" style="width:100%;margin-top:8px" onclick="actDispatch('${L0.id}',false);openScanner('dispatch')">Undo dispatch</button>${next}`);
-    return;
-  }
-  if(!force&&!lines.some(x=>ACTIVE(x.cat))){
-    sheet(`<h2>Check this order<button class="x" onclick="closeSheet()">×</button></h2>${info}
-      <div class="hint" style="color:var(--warn)">ZR shows this parcel as <b>${esc(CAT[L0.cat]||L0.cat)}</b>. Dispatch it anyway?</div>
-      <button class="btn acc" style="width:100%;margin-top:10px;padding:16px" onclick="dispatchGo('${L0.id}')">Dispatch anyway</button>${next}`);
-    return;
-  }
-  setDispatched(L0,true);save();
-  const unl=lines.some(x=>!x.modelId);
-  sheet(`<h2>Dispatched ✓<button class="x" onclick="closeSheet()">×</button></h2>${info}
-    <div class="box" style="color:var(--ok);font-weight:650">Moved to Orders → Dispatched.</div>
-    ${unl?`<div class="hint" style="color:var(--warn)">This order isn’t linked to a model, so no pair was taken from stock. Link it in Orders → Needs linking.</div>`:''}
-    <button class="btn acc" style="width:100%;margin-top:10px;padding:16px" onclick="openScanner('dispatch')">Scan next order</button>
-    <button class="btn badb" style="width:100%;margin-top:8px" onclick="actDispatch('${L0.id}',false);closeSheet()">Undo</button>`);
-}
-function dispatchManual(){const i=$('#dpManual'),v=i&&i.value.trim();if(!v)return toast('Type or scan a tracking number');scanMode='dispatch';scanBusy=false;handleScan(v);i.value=''}
-function vDispatch(){
-  const t0=dayStart(),seen=new Set(),today=[];
-  S.ships.filter(s=>s.dispatched>=t0).sort((a,b)=>b.dispatched-a.dispatched).forEach(s=>{const k=orderKey(s);if(!seen.has(k)){seen.add(k);today.push(s)}});
-  return`<button class="btn acc dpbtn" style="width:100%;padding:20px;font-size:17px" onclick="openScanner('dispatch')">${FAB_SCAN}Scan an order to dispatch</button>
-    <div class="row" style="margin-top:10px"><input id="dpManual" placeholder="Or type the tracking number" autocomplete="off" onkeydown="if(event.key==='Enter')dispatchManual()"><button class="btn ghost" onclick="dispatchManual()">Dispatch</button></div>
-    <div class="hint" style="margin-top:10px"><b>${today.length}</b> dispatched today · <a href="#" onclick="orderFilter='new';go('orders');return false"><b>${newOrdersCount()}</b> new order${newOrdersCount()===1?'':'s'} waiting</a></div>
-    <div class="list" style="margin-top:6px">${today.length?today.map(shipCard).join(''):`<div class="empty">${SHOE}<b>Nothing dispatched yet today</b>Scan the QR code on each order as it leaves your stock.</div>`}</div>
-    <button class="btn ghost" style="width:100%;margin-top:12px" onclick="orderFilter='dispatched';go('orders')">See all dispatched orders</button>`;
 }
 function showExchange(tr){
   const L=linesOf(tr)[0],back=(L.exBack&&L.exBack.items)||[];
@@ -2151,7 +2196,7 @@ function confirmReturn(tr){
 /* ================= wiring ================= */
 function go(t){tab=t;window.scrollTo(0,0);render()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
-$('#fab').onclick=()=>tab==='stock'?openModel(null):tab==='returns'?openScanner():tab==='dispatch'?openScanner('dispatch'):openManual();
+$('#fab').onclick=()=>tab==='stock'?openModel(null):tab==='returns'?openScanner():openManual();
 function openManual(){
   if(!S.models.length)return toast('Add a model first');
   sheet(`<h2>Ship a pair<button class="x" onclick="closeSheet()">×</button></h2>
@@ -2159,13 +2204,14 @@ function openManual(){
   <button class="btn acc" style="width:100%;margin-top:14px" onclick="openModel($('#pm').value)">Choose a size</button>`);
 }
 window.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
-function autoSync(force){const s=S.settings;if(!isWorker()&&s.autoSync&&s.apiKey&&s.tenant&&navigator.onLine&&!document.hidden&&(force||Date.now()-(s.lastSync||0)>55*1000))sync(true)}
-setInterval(()=>autoSync(),60*1000);
+function autoSync(force){const s=S.settings;if(!isWorker()&&s.autoSync&&courierReady()&&navigator.onLine&&!document.hidden&&(force||Date.now()-(s.lastSync||0)>(isEcom()?115:55)*1000))sync(true)}
+if(!window.__RESCUE)setInterval(()=>autoSync(),60*1000);
 
-async function boot(){
-  const d=await load();if(d){S=d}
-  fixState();
-  if(loadFailed)setTimeout(()=>toast('Could not read saved data. Close and reopen the app (nothing was overwritten).'),500);
+window.addEventListener('error',e=>{try{localStorage.setItem('ud-lasterr',(e.message||'')+' @'+(e.lineno||'')+'\n'+((e.error&&e.error.stack)||'').slice(0,600))}catch(_){}});
+window.addEventListener('unhandledrejection',e=>{try{localStorage.setItem('ud-lasterr','Promise: '+String(e.reason&&(e.reason.stack||e.reason.message)||e.reason).slice(0,600))}catch(_){}});
+if(!window.__RESCUE)(async()=>{
+  const d=await load();if(d){S=d;S.settings=Object.assign({apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},d.settings||{})}
+  S.charges=S.charges||[];S.settings.rates=S.settings.rates||{};
   if(!S.sync||S.sync.v!==2){const old=S.sync||{};S.sync=Object.assign(newSync(),{v:0,uid:old.uid})} // upgraded: the first connection downloads everything once
   takeSnapshot('When the app opened');
   S.ships.forEach(sh=>{if(sh.source==='zr'&&sh.key&&!String(sh.id).startsWith('zr-'))sh.id=zrId(sh.key);if(sh.source==='zr'&&sh.zrState&&sh.cat!=='received'&&!sh.manual){const c=mapZR(sh.zrState);if(c!==sh.cat)setCat(sh,c,prettyState(sh.zrState))}});
@@ -2188,28 +2234,7 @@ async function boot(){
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
   if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.open)openFromUrl(e.data.open)});
   if(location.search)openFromUrl(location.href);
-}
-function showFatal(e){
-  console.error('Urban Drip error',e);
-  const v=document.getElementById('view');if(!v)return;
-  if(v.innerHTML.trim().length>50)return; // app is showing something: don't cover it
-  v.innerHTML=`<div style="padding:24px;font-family:system-ui,sans-serif;line-height:1.5"><h2 style="margin:0 0 8px">Something went wrong</h2>
-  <p style="color:#6b7280">Your data is NOT deleted. Tap the button to try again; if it keeps happening, send a screenshot of the message below.</p>
-  <pre style="white-space:pre-wrap;background:#00000012;padding:10px;border-radius:10px;font-size:12px">${esc(String(e&&e.stack||e&&e.message||e).slice(0,600))}</pre>
-  <button class="btn acc" style="width:100%;margin:6px 0" onclick="location.reload()">Try again</button>
-  <button class="btn" style="width:100%;margin:6px 0" onclick="repairAndReload()">Repair saved data and reload</button>
-  <button class="btn" style="width:100%;margin:6px 0" onclick="downloadRaw()">Download a copy of my data</button></div>`;
-}
-async function rawState(){try{const db=await idb();return await new Promise(r=>{const q=db.transaction(STORE).objectStore(STORE).get('state');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}catch(_){return lsState()}}
-async function downloadRaw(){const d=await rawState();const b=new Blob([JSON.stringify(d||{},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='urban-drip-data.json';a.click()}
-async function repairAndReload(){
-  try{const d=await rawState();if(d){localStorage.setItem('shoe-state-backup',JSON.stringify(d).slice(0,4e6));S=d;fixState();S.sync=newSync();loadFailed=false;await writeNow()}}catch(e){}
-  try{const rs=await navigator.serviceWorker.getRegistrations();rs.forEach(r=>r.unregister());const ks=await caches.keys();ks.forEach(k=>caches.delete(k))}catch(_){}
-  location.reload();
-}
-window.addEventListener('error',e=>showFatal(e.error||e.message));
-window.addEventListener('unhandledrejection',e=>{if(!document.getElementById('view').innerHTML.trim())showFatal(e.reason)});
-boot().catch(showFatal);
+})();
 </script>
 </body>
 </html>

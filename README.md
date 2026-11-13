@@ -105,6 +105,12 @@ Stock is grouped by brand. Tap the ⇅ button next to search: drag brands (which
 - Devices send only the fields they changed; pair counts are sent as +/- changes, so the PC, phones and workers can all edit stock at the same time without overwriting each other. Device clocks no longer matter.
 - **Stock restore points** (Settings): a copy of the stock is kept on each device when the app opens, every hour, and every time another device lowers the stock. "Restore" puts those counts back on every device.
 
+## If the app is stuck on one device
+Open your app address with `?rescue` at the end (for example https://your-app.vercel.app/?rescue). From there: see the last error, save a copy of that device's data (file), and reset that device's copy. Your Firebase data is not touched; after signing in again everything comes back.
 
-## Troubleshooting (blank screen)
-The app now repairs damaged saved data on start, keeps a recovery screen with "Try again", "Repair saved data and reload" and "Download a copy of my data", and never overwrites your saved data if it cannot be read. If Firebase rules were set to test mode, they expire after 30 days: use the rules shown above.
+## E-com Delivery (v19)
+Settings → Delivery company → **E-com Delivery**: paste the **KEY** and **Token** from your E-com account's API page, then **Save & test**.
+- Uses https://ecom-dz.com/api_v2 through the app's own relay (`api/ecom.js`, read-only: it can't create or delete parcels).
+- Checks the newest parcels every 2 minutes and everything every 30 minutes, staying under E-com's limits (50/min, 2000/h, 20000/day).
+- The first E-com import is history only (no stock taken, no notifications). Old ZR orders stay in the app.
+- Statuses come from E-com's own "situations" list. Notifications for delivered/cancelled work while the app is open.
