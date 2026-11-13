@@ -1063,7 +1063,7 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync=newSync();S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
-const APP_VERSION='19.0';
+const APP_VERSION='19.1';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -1734,13 +1734,22 @@ function vHome(){
 
 /* ================= company name in texts ================= */
 // texts in the app were written for ZR Express; when E-com Delivery is selected they are shown with its name
+const ZR_RE=/ZR Express|\bZR\b(?![-\d_])/g;
+const swapName=v=>v.replace(ZR_RE,m=>m==='ZR Express'?'E-com Delivery':'E-com');
 function relabel(node){
   if(!isEcom()||!node)return;
   const w=document.createTreeWalker(node,NodeFilter.SHOW_TEXT,null);let t;
-  while((t=w.nextNode())){const v=t.nodeValue;if(v&&v.indexOf('ZR')>=0&&!(t.parentNode&&/^(SCRIPT|STYLE|PRE|TEXTAREA)$/.test(t.parentNode.nodeName)))t.nodeValue=v.replace(/ZR Express/g,'E-com Delivery').replace(/\bZR\b(?![-\d_])/g,'E-com')}
-  if(node.querySelectorAll)node.querySelectorAll('[placeholder*="ZR"],[title*="ZR"]').forEach(e=>{['placeholder','title'].forEach(a=>{const v=e.getAttribute(a);if(v)e.setAttribute(a,v.replace(/ZR Express/g,'E-com Delivery').replace(/\bZR\b(?![-\d_])/g,'E-com'))})});
+  while((t=w.nextNode())){const v=t.nodeValue;if(!v||v.indexOf('ZR')<0||(t.parentNode&&/^(SCRIPT|STYLE|PRE|TEXTAREA)$/.test(t.parentNode.nodeName)))continue;
+    const nv=swapName(v);if(nv!==v)t.nodeValue=nv}               // only write when something really changes
+  if(node.querySelectorAll)node.querySelectorAll('[placeholder*="ZR"],[title*="ZR"]').forEach(e=>{['placeholder','title'].forEach(a=>{const v=e.getAttribute(a);if(v){const nv=swapName(v);if(nv!==v)e.setAttribute(a,nv)}})});
 }
-new MutationObserver(ms=>{if(!isEcom())return;ms.forEach(m=>{m.addedNodes.forEach(n=>relabel(n.nodeType===3?n.parentNode:n));if(m.type==='characterData')relabel(m.target.parentNode)})}).observe(document.body,{childList:true,subtree:true,characterData:true});
+const relabelObs=new MutationObserver(ms=>{
+  if(!isEcom())return;
+  const roots=new Set();ms.forEach(m=>{if(m.type==='characterData')roots.add(m.target.parentNode);else m.addedNodes.forEach(n=>roots.add(n.nodeType===3?n.parentNode:n))});
+  roots.forEach(r=>relabel(r));
+  relabelObs.takeRecords();                                          // ignore the changes we just made ourselves
+});
+relabelObs.observe(document.body,{childList:true,subtree:true,characterData:true});
 
 /* ================= light / dark ================= */
 const THEME_ICON={auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16z" fill="currentColor"/></svg>',
