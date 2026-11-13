@@ -163,6 +163,9 @@ details summary{cursor:pointer}
 .chg .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .chg .t{font-weight:800;font-size:16px;font-variation-settings:"wdth" 110}
 .chgda{font-size:18px;font-weight:850;font-variation-settings:"wdth" 120;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ad.run{border:1.5px solid var(--acc)}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.3}}
 .chgrow{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding-top:8px;margin-top:8px;border-top:1px dashed var(--line);font-variant-numeric:tabular-nums}
 .chgrow>span:first-child{color:var(--mute)}
 .chgrow i{font-style:normal;color:var(--mute);font-size:12.5px}
@@ -1120,7 +1123,7 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync=newSync();S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
-const APP_VERSION='20.0';
+const APP_VERSION='20.1';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -1664,44 +1667,142 @@ function rateFor(k){ // DA for 1 € in that month; falls back to the closest ea
   const ks=Object.keys(R).filter(x=>R[x]).sort();const prev=ks.filter(x=>x<k).pop()||ks[0];
   return prev?{rate:+R[prev],exact:false,from:prev}:{rate:0,exact:false};
 }
-const chargeDA=c=>(+c.eur||0)*rateFor(monthKey(c.date)).rate;
+const isAd=c=>c&&c.kind==='ad';
+const dayStart=t=>{const d=new Date(t);d.setHours(0,0,0,0);return+d};
+const DAY=864e5;
+function adDays(c,from,to){ // the days an ad ran (start day and last day included), limited to [from,to]
+  const out=[];if(!isAd(c))return out;
+  const last=dayStart(c.end||Date.now());let d=dayStart(c.start);
+  const lo=from==null?-Infinity:dayStart(from),hi=to==null?Infinity:to;
+  for(let i=0;d<=last&&i<2000;i++,d=dayStart(d+DAY*1.5))if(d>=lo&&d<=hi)out.push(d);
+  return out;
+}
+function adSpend(c,from,to){const days=adDays(c,from,to);let e=0,dz=0;days.forEach(d=>{e+=+c.daily||0;dz+=(+c.daily||0)*rateFor(monthKey(d)).rate});return{days:days.length,eur:e,da:dz,dayList:days}}
+function adOrders(c){ // orders of the sponsored model created while the ad ran
+  const lo=dayStart(c.start),hi=dayStart(c.end||Date.now())+DAY-1,tr=new Set(),dl=new Set();let pairs=0,deliv=0;
+  S.ships.forEach(sh=>{if(!c.modelId||sh.modelId!==c.modelId||sh.exchange||sh.swapFrom)return;const t=sh.createdAt||0;if(t<lo||t>hi)return;
+    tr.add(sh.tracking||sh.id);pairs+=sh.qty||1;if(sh.cat==='delivered'&&!everReturned(sh)){dl.add(sh.tracking||sh.id);deliv+=sh.qty||1}});
+  return{orders:tr.size,pairs,delivered:deliv};
+}
+const chargeDA=c=>isAd(c)?adSpend(c).da:(+c.eur||0)*rateFor(monthKey(c.date)).rate;
+function monthCharges(k){ // everything spent on ads in month k ("2026-11")
+  const[y,m]=k.split('-').map(Number),from=+new Date(y,m-1,1),to=+new Date(y,m,1)-1;let e=0,dz=0,ads=0,pays=0;
+  S.charges.forEach(c=>{if(isAd(c)){const r=adSpend(c,from,to);if(r.days){e+=r.eur;dz+=r.da;ads++}}else if(c.date>=from&&c.date<=to){e+=+c.eur||0;dz+=chargeDA(c);pays++}});
+  return{eur:e,da:dz,ads,pays};
+}
 function soldByModel(from){ // pairs delivered (not returned, not exchange parcels) per model since `from`
   const M={};S.ships.forEach(sh=>{if((sh.createdAt||0)<from||!sh.modelId||sh.exchange||sh.cat!=='delivered'||everReturned(sh))return;M[sh.modelId]=(M[sh.modelId]||0)+(sh.qty||1)});return M;
 }
 function chargeStats(){
-  const from=periodStart(),list=S.charges.filter(c=>c.date>=from),sold=soldByModel(from),G=new Map();
+  const from=periodStart(),list=S.charges.filter(c=>!isAd(c)&&c.date>=from),sold=soldByModel(from),G=new Map();
   let eurT=0,daT=0,missing=new Set();
-  list.forEach(c=>{const k=c.modelId||'_';let g=G.get(k);if(!g){g={modelId:c.modelId,eur:0,da:0,n:0};G.set(k,g)}
+  const grp=k=>{let g=G.get(k);if(!g){g={modelId:k==='_'?'':k,eur:0,da:0,n:0};G.set(k,g)}return g};
+  list.forEach(c=>{const g=grp(c.modelId||'_');
     const r=rateFor(monthKey(c.date));if(!r.exact)missing.add(monthKey(c.date));
     g.eur+=+c.eur||0;g.da+=chargeDA(c);g.n++;eurT+=+c.eur||0;daT+=chargeDA(c)});
+  S.charges.filter(isAd).forEach(c=>{const r=adSpend(c,from);if(!r.days)return;const g=grp(c.modelId||'_');
+    r.dayList.forEach(d=>{if(!rateFor(monthKey(d)).exact)missing.add(monthKey(d))});
+    g.eur+=r.eur;g.da+=r.da;g.n++;eurT+=r.eur;daT+=r.da});
   const rows=[...G.values()].map(g=>{g.sold=g.modelId?(sold[g.modelId]||0):0;g.perPair=g.sold?g.da/g.sold:null;g.perPairEur=g.sold?g.eur/g.sold:null;return g}).sort((a,b)=>b.da-a.da);
   return{list,rows,eur:eurT,da:daT,missing:[...missing].sort()};
 }
 function vCharges(){
   const cs=chargeStats(),cur=monthKey(Date.now()),R=S.settings.rates||{};
-  const mk=[...new Set([cur,...S.charges.map(c=>monthKey(c.date)),...Object.keys(R)])].sort().reverse().slice(0,6);
+  const mk=[...new Set([cur,...S.charges.map(c=>monthKey(isAd(c)?c.start:c.date)),...Object.keys(R)])].sort().reverse().slice(0,6);
   return`<div class="earn" style="margin-top:14px"><span class="lbl">Ad spend ${{today:'today',week:'last 7 days',month:'this month',all:'all time'}[period]}</span>
       <b>${da(cs.da)}</b><div class="earnrows"><div><span>Paid in euros</span><span>${eur(cs.eur)}</span></div>
       <div><span>Rate this month</span><span>${R[cur]?`1 € = ${R[cur]} DA`:'<span style="color:#ff8a96">not set</span>'}</span></div></div></div>
     ${cs.missing.length?`<div class="box" style="color:var(--warn);margin-top:10px">No euro rate for ${cs.missing.map(monthName).join(', ')}: ${Object.keys(R).length?'the closest month you entered is used.':'enter it below so the dinar amounts are right.'}</div>`:''}
-    <button class="btn acc" style="width:100%;margin-top:12px;padding:15px" onclick="openCharge()">Add an ad payment</button>
-    <div class="sect" style="margin:18px 0 6px">Cost per sponsored model</div>
+    ${adsBlock()}
+    ${monthBlock()}
+    <div class="sect" style="margin:18px 0 6px">Cost per sponsored model <span class="cnt">${{today:'today',week:'7 days',month:'this month',all:'all time'}[period]}</span></div>
     ${cs.rows.length?`<div class="list" style="margin-top:0">${cs.rows.map(g=>{const m=model(g.modelId);return`<div class="card chg">
       <div class="top"><div class="t">${m?esc(m.name):'General ads'}</div><b class="chgda">${da(g.da)}</b></div>
-      <div class="chgrow"><span>Paid</span><span>${eur(g.eur)} <i>(${g.n} payment${g.n>1?'s':''})</i></span></div>
+      <div class="chgrow"><span>Spent</span><span>${eur(g.eur)} <i>(${g.n} ad${g.n>1?"s":""})</i></span></div>
       ${g.modelId?`<div class="chgrow"><span>Pairs sold</span><span><b>${g.sold}</b></span></div>
       <div class="chgrow"><span>Ad cost per pair sold</span><span>${g.perPair!==null?`<b>${da(g.perPair)}</b> <i>(${eur(g.perPairEur)})</i>`:'<i>no pair sold yet</i>'}</span></div>`:''}
-    </div>`}).join('')}</div>`:`<div class="box">No ad payments in this period. Tap <b>Add an ad payment</b> after each sponsored post.</div>`}
+    </div>`}).join('')}</div>`:`<div class="box">No ad spend in this period. Tap <b>Start an ad</b> when you sponsor a pair.</div>`}
     <div class="sect" style="margin:18px 0 6px">Euro rate per month</div>
     <div class="hint" style="margin-top:0">How many dinars 1 euro cost you that month.</div>
     <div class="rates">${mk.map(k=>`<div class="rate-r"><span>${monthName(k)}</span><input inputmode="decimal" value="${esc(R[k]||'')}" placeholder="e.g. 260" onchange="setRate('${k}',this.value)"><span class="u">DA</span></div>`).join('')}
       <button class="btn sm ghost" onclick="addRateMonth()">Another month</button></div>
-    ${cs.list.length?`<div class="sect" style="margin:18px 0 6px">Payments <span class="cnt">${cs.list.length}</span></div>
+    <button class="btn ghost" style="width:100%;margin-top:14px" onclick="openCharge()">Add a one-off payment (not a daily ad)</button>
+    ${cs.list.length?`<div class="sect" style="margin:18px 0 6px">One-off payments <span class="cnt">${cs.list.length}</span></div>
       <div class="list" style="margin-top:0">${cs.list.slice().sort((a,b)=>b.date-a.date).slice(0,100).map(c=>{const m=model(c.modelId);return`<button class="card chgl" onclick="openCharge('${c.id}')">
         <span><b>${m?esc(m.name):'General ads'}</b><small>${new Date(c.date).toLocaleDateString('fr-DZ',{day:'numeric',month:'short',year:'numeric'})}${c.note?' · '+esc(c.note):''}</small></span>
         <span class="amt">${eur(+c.eur)}<small>${da(chargeDA(c))}</small></span></button>`}).join('')}</div>`:''}
     <div class="hint" style="margin-top:12px">Pairs sold = delivered orders of that model in the same period (returns and exchanges don’t count). The ad spend is subtracted from your earnings on the Overview.</div>`;
 }
+const fdate=t=>new Date(t).toLocaleDateString('fr-DZ',{day:'numeric',month:'short'});
+function adCard(c){
+  const m=model(c.modelId),sp=adSpend(c),o=adOrders(c),run=!c.end;
+  return`<div class="card chg ad${run?' run':''}"><div class="top"><div class="t">${m?esc(m.name):'General ads'}</div><b class="chgda">${da(sp.da)}</b></div>
+    <div class="hint" style="margin:4px 0 0">${run?'<span class="live"></span>Running since ':''}${fdate(c.start)}${run?'':' → '+fdate(c.end)} · ${eur(+c.daily)} per day${c.note?' · '+esc(c.note):''}</div>
+    <div class="chgrow"><span>${sp.days} day${sp.days>1?'s':''}</span><span><b>${eur(sp.eur)}</b></span></div>
+    ${c.modelId?`<div class="chgrow"><span>Orders while it ran</span><span><b>${o.orders}</b> <i>(${o.pairs} pair${o.pairs!==1?'s':''}, ${o.delivered} delivered)</i></span></div>
+    <div class="chgrow"><span>Ad cost per order</span><span>${o.orders?`<b>${da(sp.da/o.orders)}</b> <i>(${eur(sp.eur/o.orders)})</i>`:'<i>no order yet</i>'}</span></div>`:''}
+    <div class="acts">${run?`<button class="btn sm badb" onclick="stopAd('${c.id}')">Stop the ad</button>`:''}<button class="btn sm ghost" onclick="openAd('${c.id}')">Edit</button></div></div>`;
+}
+function adsBlock(){
+  const ads=S.charges.filter(isAd),run=ads.filter(c=>!c.end).sort((a,b)=>b.start-a.start),done=ads.filter(c=>c.end).sort((a,b)=>b.end-a.end);
+  return`<button class="btn acc" style="width:100%;margin-top:12px;padding:15px" onclick="openAd()">Start an ad</button>
+    <div class="sect" style="margin:18px 0 6px">Running ads <span class="cnt">${run.length}</span></div>
+    ${run.length?`<div class="list" style="margin-top:0">${run.map(adCard).join('')}</div>`:'<div class="box">No ad running. Tap <b>Start an ad</b> when you sponsor a pair: the daily amount is counted every day until you tap <b>Stop the ad</b>.</div>'}
+    ${done.length?`<details style="margin-top:14px"><summary class="sect" style="font-size:15px">Finished ads <span class="cnt">${done.length}</span></summary><div class="list" style="margin-top:6px">${done.slice(0,60).map(adCard).join('')}</div></details>`:''}`;
+}
+function monthBlock(){
+  const cur=monthKey(Date.now()),ks=new Set([cur]);
+  S.charges.forEach(c=>{if(isAd(c))adDays(c).forEach(d=>ks.add(monthKey(d)));else ks.add(monthKey(c.date))});
+  const list=[...ks].sort().reverse().slice(0,12);
+  return`<div class="sect" style="margin:18px 0 6px">Charges per month</div>
+    <div class="card" style="padding:4px 16px">${list.map(k=>{const r=monthCharges(k);return`<div class="chgrow" style="${k===list[0]?'border-top:0;margin-top:0':''};padding:10px 0"><span>${monthName(k)}${k===cur?' <i>(so far)</i>':''}</span><span><b>${da(r.da)}</b> <i>${eur(r.eur)}</i></span></div>`}).join('')}</div>`;
+}
+const isoDay=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function openAd(id){
+  const c=id?S.charges.find(x=>x.id===id):{id:'',kind:'ad',modelId:'',daily:'',start:Date.now(),end:null,note:''};if(!c)return;
+  sheet(`<h2>${id?'Edit ad':'Start an ad'}<button class="x" onclick="closeSheet()">×</button></h2>
+    <label>Sponsored pair (model)</label><select id="adM"><option value="">General ads (no specific model)</option>${S.models.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${m.id}" ${m.id===c.modelId?'selected':''}>${esc(m.name)}</option>`).join('')}</select>
+    <div class="grid2"><div><label>Amount per day (€)</label><input id="adE" inputmode="decimal" value="${esc(c.daily)}" placeholder="e.g. 5"></div><div><label>First day</label><input id="adS" type="date" value="${isoDay(c.start)}"></div></div>
+    ${id&&c.end?`<label>Last day</label><input id="adEnd" type="date" value="${isoDay(c.end)}">`:''}
+    <div id="adPrev" class="hint"></div>
+    <label>Note (optional)</label><input id="adN" value="${esc(c.note||'')}" placeholder="e.g. Instagram, TikTok">
+    <div class="row" style="margin-top:14px"><button class="btn acc" style="flex:1" onclick="saveAd('${c.id}')">${id?'Save':'Start the ad'}</button>${id?`<button class="btn badb" onclick="delAd('${c.id}')">Delete</button>`:''}</div>
+    ${id&&c.end?`<button class="btn ghost" style="width:100%;margin-top:8px" onclick="restartAd('${c.id}')">The ad is still running</button>`:''}`);
+  const prev=()=>{const e=parseFloat(($('#adE').value||'').replace(',','.'))||0,r=rateFor(monthKey(Date.now()));
+    $('#adPrev').innerHTML=e?(r.rate?`${eur(e)} per day = <b>${da(e*r.rate)}</b> per day at 1 € = ${r.rate} DA. Counted every day until you tap <b>Stop the ad</b>.`:'Set the euro rate for this month below to see the amount in dinars.'):'The amount is counted every day, from the first day until you tap <b>Stop the ad</b>.'};
+  $('#adE').oninput=prev;prev();
+}
+function saveAd(id){
+  const e=parseFloat(($('#adE').value||'').replace(',','.'));if(!(e>0))return toast('Enter the amount per day in euros');
+  const st=Date.parse($('#adS').value+'T12:00:00');if(!st)return toast('Choose the first day');
+  const rec={kind:'ad',modelId:$('#adM').value,daily:e,start:dayStart(st),note:$('#adN').value.trim()};
+  if($('#adEnd')){const en=Date.parse($('#adEnd').value+'T12:00:00');if(!en||dayStart(en)<rec.start)return toast('The last day must be after the first day');rec.end=dayStart(en)}
+  if(rec.start>Date.now())return toast('The first day can’t be in the future');
+  if(id)Object.assign(S.charges.find(x=>x.id===id),rec);else S.charges.push(Object.assign({id:uid(),end:null},rec));
+  save();closeSheet();toast(id?'Ad saved':'Ad started');
+}
+function stopAd(id){
+  const c=S.charges.find(x=>x.id===id);if(!c)return;const today=dayStart(Date.now()),yest=today-DAY;
+  const m=model(c.modelId),opt=(t,l)=>{const sp=adSpend(Object.assign({},c,{end:t}));return`<button class="btn ${t===today?'acc':'ghost'}" style="width:100%;margin-top:8px;padding:14px" onclick="doStopAd('${id}',${t})">${l} · ${sp.days} day${sp.days>1?'s':''} · ${eur(sp.eur)}</button>`};
+  sheet(`<h2>Stop the ad<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="box"><b>${m?esc(m.name):'General ads'}</b><br>Running since ${fdate(c.start)} · ${eur(+c.daily)} per day</div>
+    <div class="hint">Which was the last day the ad ran?</div>
+    ${opt(today,'Today was the last day')}${yest>=dayStart(c.start)?opt(yest,'Yesterday was the last day'):''}`);
+}
+function doStopAd(id,t){
+  const c=S.charges.find(x=>x.id===id);if(!c)return;c.end=t;save();
+  const m=model(c.modelId),sp=adSpend(c),o=adOrders(c);
+  sheet(`<h2>Ad stopped<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="card chg" style="margin-top:6px"><div class="top"><div class="t">${m?esc(m.name):'General ads'}</div><b class="chgda">${da(sp.da)}</b></div>
+      <div class="hint" style="margin:4px 0 0">${fdate(c.start)} → ${fdate(c.end)}</div>
+      <div class="chgrow"><span>Spent</span><span><b>${eur(sp.eur)}</b> <i>(${sp.days} day${sp.days>1?'s':''} × ${eur(+c.daily)})</i></span></div>
+      ${c.modelId?`<div class="chgrow"><span>Orders while it ran</span><span><b>${o.orders}</b> <i>(${o.pairs} pair${o.pairs!==1?'s':''})</i></span></div>
+      <div class="chgrow"><span>Delivered so far</span><span><b>${o.delivered}</b></span></div>
+      <div class="chgrow"><span>Ad cost per order</span><span>${o.orders?`<b>${da(sp.da/o.orders)}</b>`:'<i>no order</i>'}</span></div>`:''}</div>
+    <button class="btn acc" style="width:100%;margin-top:12px" onclick="closeSheet()">Done</button>`);
+}
+function restartAd(id){const c=S.charges.find(x=>x.id===id);if(!c)return;c.end=null;save();closeSheet();toast('Ad running again')}
+function delAd(id){if(!confirm('Delete this ad and its spending?'))return;S.charges=S.charges.filter(x=>x.id!==id);save();closeSheet()}
 function setRate(k,v){const n=parseFloat(String(v).replace(',','.'));S.settings.rates=Object.assign({},S.settings.rates);if(n>0)S.settings.rates[k]=n;else delete S.settings.rates[k];touchSettings();save();render()}
 function addRateMonth(){const v=prompt('Month (for example 2026-10)');if(v&&/^\d{4}-\d{2}$/.test(v.trim())){S.settings.rates=Object.assign({},S.settings.rates,{[v.trim()]:S.settings.rates[v.trim()]||''});render()}}
 function openCharge(id){
