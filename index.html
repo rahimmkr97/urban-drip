@@ -398,9 +398,9 @@ function save(){clearTimeout(saveT);saveT=setTimeout(()=>idle(async()=>{
   markDirty();
   try{const db=await idb();db.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')}
   catch(e){try{localStorage.setItem('shoe-state',JSON.stringify(S))}catch(_){toast('Could not save!')}}
-  pushChanges();
+  pushChanges();publishStock();
 }),400)}
-function saveNow(){clearTimeout(saveT);markDirty();idb().then(db=>db.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')).catch(()=>{});pushChanges()}
+function saveNow(){clearTimeout(saveT);markDirty();idb().then(db=>db.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')).catch(()=>{});pushChanges();publishStock()}
 addEventListener('visibilitychange',()=>{if(document.hidden&&saveT)saveNow()});addEventListener('pagehide',()=>{if(saveT)saveNow()});
 
 /* ================= state ================= */
@@ -897,6 +897,14 @@ async function sync(silent,full){
 const FB=window.FB_BASE||'https://www.gstatic.com/firebasejs/10.12.2/';
 let fb=null,unsub=[],pushing=false,firstSnap={};
 const cloud={state:'off',user:null,last:0,err:''};
+/* ===== Website stock: publishes which sizes are available (yes/no, never quantities) to public/stock, read by the Urban Drip website ===== */
+let pubSig='',pubT=null;
+function publishStock(){clearTimeout(pubT);pubT=setTimeout(async()=>{try{
+  if(!fb||!cloud.user)return;const uid=dataUid();if(!uid)return;
+  const models=(S.models||[]).filter(m=>m&&!m.deleted&&m.name).map(m=>({id:String(m.id),name:String(m.name),brand:String(m.brand||''),sizes:Object.fromEntries(Object.entries(m.sizes||{}).map(([k,v])=>[String(k),(+v||0)>0]))}));
+  const sig=uid+JSON.stringify(models);if(sig===pubSig)return;
+  const{F,db}=fb;await F.setDoc(F.doc(db,'public','stock'),{owner:uid,updated:Date.now(),models});pubSig=sig;cloud.pubErr='';
+}catch(e){cloud.pubErr=e&&e.message||String(e);console.warn('Website stock not published:',cloud.pubErr)}},4000)}
 function hashStr(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h.toString(36)+t.length}
 const ALL_COLS=['models','ships','charges'];
 const isWorker=()=>!!(S.cloud&&S.cloud.role==='worker'&&cloud.user!==null);
@@ -1163,7 +1171,7 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync=newSync();S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
-const APP_VERSION='21.3';
+const APP_VERSION='21.4';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -1420,7 +1428,7 @@ async function removeWorker(email){
   const{F,db}=fb,uid=cloud.user.uid;
   try{await F.deleteDoc(F.doc(db,'users',uid,'members',email));await F.deleteDoc(F.doc(db,'workers',email));toast('Worker removed');loadTeam()}catch(e){toast(e.message)}
 }
-const RULES_V=2,RULES=`rules_version = '2';
+const RULES_V=3,RULES=`rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -1457,6 +1465,13 @@ service cloud.firestore {
     match /users/{owner}/members/{email} {
       allow read: if signedIn() && myEmail() == email;
     }
+    // public stock for the website: available yes/no per size, no quantities
+    match /public/{doc} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
+      allow update: if signedIn() && request.resource.data.owner == resource.data.owner
+        && (request.auth.uid == resource.data.owner || isWorkerOf(resource.data.owner));
+    }
     // the worker's phone finds its store here
     match /workers/{email} {
       allow read: if signedIn() && myEmail() == email;
@@ -1470,7 +1485,7 @@ function teamCard(){
   setTimeout(loadTeam,30);
   return`<div class="card" style="margin-top:12px"><div class="sect">Team</div>
     <div class="hint">You are the <b>admin</b>: you see everything. For each worker, tick what they are allowed to do.</div>
-    ${(S.settings.rulesV||0)<RULES_V?`<div class="box" style="border-color:var(--warn)"><b>One-time step for worker permissions</b><br>Copy the new rules, then in the Firebase console open <b>Firestore Database → Rules</b>, replace everything with them and tap <b>Publish</b>. Until then workers only see Stock.
+    ${(S.settings.rulesV||0)<RULES_V?`<div class="box" style="border-color:var(--warn)"><b>One-time step: update the Firebase rules</b> (worker permissions + stock shown on the website)<br>Copy the new rules, then in the Firebase console open <b>Firestore Database → Rules</b>, replace everything with them and tap <b>Publish</b>. Until then workers only see Stock.
       <div class="row" style="margin-top:10px"><button class="btn sm acc" onclick="copyTxt(RULES,this)">Copy rules</button><button class="btn sm ghost" onclick="S.settings.rulesV=RULES_V;touchSettings();save();render()">Done, I published them</button></div></div>`:''}
     <div id="teamList" class="envs"><span class="spin"></span></div>
     <label>Add a worker (their email)</label>
