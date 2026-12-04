@@ -854,8 +854,27 @@ async function ecomFetch(first,res,full){
   if(full)S.settings.lastFullSync=Date.now();
 }
 let syncing=false;
+/* Only one device checks E-com at a time (the "order checker"). Two devices importing the same new
+   order would each take a pair out of stock. The checker holds a 5-minute lease in the database and renews
+   it at every check; if it goes quiet another device takes over. "Check E-com now" takes it over at once. */
+if(!S.devId)S.devId='d'+Math.random().toString(36).slice(2,10);
+const devName=()=>{const u=navigator.userAgent;return/Android/i.test(u)?'Android phone':/iPhone|iPad/i.test(u)?'iPhone':/Windows/i.test(u)?'Windows PC':/Mac/i.test(u)?'Mac':'computer'};
+async function importLease(force){
+  if(S.cloud&&S.cloud.config&&!cloud.authKnown)return false;   // still signing in: wait, it may not be the checker
+  if(!fb||!cloud.user||isWorker())return true;   // not signed in: this device is alone
+  const{F,db}=fb;if(!F.runTransaction)return true;
+  const ref=F.doc(db,'users',cloud.user.uid,'meta','importer');
+  try{return await F.runTransaction(db,async t=>{
+    const d=await t.get(ref),x=d.exists()?d.data():null,now=Date.now();
+    if(x&&x.dev!==S.devId&&x.until>now&&!force){cloud.checker={name:x.name||'another device',until:x.until};return false}
+    t.set(ref,{dev:S.devId,name:devName(),until:now+5*60e3,at:now});cloud.checker=null;return true;
+  })}catch(e){console.warn('lease',e);return false}
+}
 async function sync(silent,full){
-  if(syncing)return;syncing=true;render.header();if(tab!=='stock'&&tab!=='settings')render();
+  if(syncing)return;
+  if(!S.devId){S.devId='d'+Math.random().toString(36).slice(2,10);save()}
+  syncing=true;
+  if(!(await importLease(!silent))){syncing=false;S.settings.lastSync=Date.now()-60e3;render.header();if(!silent&&cloud.checker)toast('E-com is checked by your '+cloud.checker.name);return}render.header();if(tab!=='stock'&&tab!=='settings')render();
   const res={added:0,changed:0,returned:0,products:0,cancelled:[],delivered:[]};const FK=isEcom()?'countFromEcom':'countFrom',first=!S.settings[FK];
   try{
     if(isEcom())await ecomFetch(first,res,full||first||Date.now()-(S.settings.lastFullSync||0)>30*60e3);
@@ -976,7 +995,7 @@ async function fbInit(){
     const[app,auth,fs]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-auth.js'),import(FB+'firebase-firestore.js')]);
     const a=app.initializeApp(cfg);
     fb={A:auth,auth:auth.getAuth(a),F:fs,db:fs.getFirestore(a)};
-    auth.onAuthStateChanged(fb.auth,async u=>{cloud.user=u;cloud.err='';if(u){await resolveRole(u);startSync()}else{stopSync();cloud.state='signedout'}render()});
+    auth.onAuthStateChanged(fb.auth,async u=>{cloud.user=u;cloud.authKnown=true;cloud.err='';if(u){await resolveRole(u);startSync()}else{stopSync();cloud.state='signedout'}render()});
     return fb;
   }catch(e){cloud.state='error';cloud.err='Could not load Firebase ('+e.message+'). Check your internet.';render();return null}
 }
@@ -1025,7 +1044,13 @@ function applyDoc(col,id,r){ // merge one cloud document into this device; retur
   if(inflight.has(k)){deferred[k]=r;return false}             // our own upload for this record is on its way: apply after it lands
   const i=arr.findIndex(x=>x.id===id),loc=i>=0?arr[i]:null,b=B[k];
   if(r.deleted){B[k]='DEL';delete P[k];if(loc){arr.splice(i,1);return true}return false}
-  const rem=strip(r);
+  const rem=strip(r);rem.id=id;   // the database record's own id, never a copy saved inside it
+  if(col==='models'&&!(typeof rem.name==='string'&&rem.name.trim())){
+    if(loc&&loc.name)rem.name=loc.name;   // keep the name this device knows
+    else{ // half-saved model (only pair changes, no name): never add it; the admin's device erases it online
+      if(!isWorker()){B[k]=clone(rem);P[k]=1}else B[k]='DEL';
+      if(loc){arr.splice(i,1);return true}return false}
+  }
   if(!loc){
     if(b!==undefined&&b!=='DEL'&&P[k]){B[k]=clone(rem);return false} // deleted here, deletion not uploaded yet
     arr.push(clone(rem));B[k]=clone(rem);return true;
@@ -1099,6 +1124,7 @@ async function pushChanges(){
           else if(v&&v.__sub){data[f]={};for(const x in v.__sub){const sv=v.__sub[x];
             data[f][x]=sv&&sv.__del?F.deleteField():(col==='models'&&f==='sizes'&&typeof sv==='number'&&!abs[k])?F.increment(sv-(isMap(b.sizes)&&typeof b.sizes[x]==='number'?b.sizes[x]:0)):clone(sv)}}
           else data[f]=clone(v)}
+        if(col==='models'){data.id=id;if(cur.name)data.name=cur.name}
         data._ts=Date.now();ops.push({k,ref,data,merge:true,base:b,next:cur});
       }
       const write=(w,o)=>w.set(o.ref,Object.assign(o.data,{_srv:F.serverTimestamp()}),o.merge?{merge:true}:undefined);
@@ -1171,7 +1197,7 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync=newSync();S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
-const APP_VERSION='21.4';
+const APP_VERSION='22.0';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -1986,15 +2012,15 @@ function cycleTheme(){const n={auto:'light',light:'dark',dark:'auto'}[getTheme()
 let retMode='returns',tab='home',q='',oq='',orderFilter='all',retFilter='returned',listLimit=60;
 
 const FAB_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',FAB_SCAN='<svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M8 9h3v3H8zM13 13h3v3h-3zM13 9h3M8 15h3"/></svg>';
-render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=(syncing?'<span class="spin"></span> '+(detailNote||'Syncing E-com'):(ls?'<span class="dot"></span>E-com '+ago(ls):''))+cloudBadge()};
+render.header=()=>{const ls=S.settings.lastSync;const e=$('#syncInfo');if(e)e.innerHTML=cloud.checker&&!syncing?'<span class="dot"></span>E-com checked by your '+esc(cloud.checker.name):(syncing?'<span class="spin"></span> '+(detailNote||'Syncing E-com'):(ls?'<span class="dot"></span>E-com '+ago(ls):''))+cloudBadge()};
 function fixModels(){ // a model that came back half-synced (no name, no sizes…) must never break a screen
   let changed=false;
   if(S.models.some(m=>!m||typeof m!=='object')){S.models=S.models.filter(m=>m&&typeof m==='object');changed=true}
   S.models.forEach(m=>{
-    if(!m.id){m.id=uid();changed=true}
+    if(!m.id){m.id='ghost-'+hashStr(JSON.stringify(m.sizes||{}))+'-'+S.models.indexOf(m);m.ghost=1;changed=true}
     if(!isMap(m.sizes)){m.sizes={};changed=true}
     for(const k in m.sizes){const v=m.sizes[k];if(typeof v!=='number'||!isFinite(v)){m.sizes[k]=parseInt(v)||0;changed=true}}
-    if(typeof m.name!=='string'||!m.name.trim()){m.name=m.name!=null&&String(m.name).trim()?String(m.name):'Model without name';changed=true}
+    if(typeof m.name!=='string'||!m.name.trim()){m.name=m.name!=null&&String(m.name).trim()?String(m.name):'Model without name';m.ghost=1;changed=true}
     for(const f of['brand','ref','color','keywords','price'])if(m[f]!=null&&typeof m[f]!=='string'&&typeof m[f]!=='number'){delete m[f];changed=true}else if(typeof m[f]==='number'&&f!=='price'){m[f]=String(m[f]);changed=true}
     if(m.photo!=null&&typeof m.photo!=='string'){m.photo='';changed=true}
   });
@@ -2033,7 +2059,8 @@ function ago(t){const s=(Date.now()-t)/1000;if(s<60)return'just now';if(s<3600)r
 
 function vStock(){
   const n=!isWorker()&&S.ships.some(x=>isCourier(x)&&x.product&&!x.modelId&&x.cat!=='received')?productGroups().filter(g=>g.todo.length).length:0;
-  return (n?`<button class="banner" onclick="importProducts()"><b>${n} product${n>1?'s':''} from your E-com orders ${n>1?'aren’t':'isn’t'} in stock yet</b><span>Review and add them at 0 pairs</span></button>`:'')+`<div class="searchw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="search" id="q" placeholder="Search models" autocomplete="off"><button class="arrb" onclick="openArrange()" aria-label="Arrange brands and models" title="Arrange">${ARR_ICON}</button></div>
+  const gh=isWorker()?0:ghosts().length;
+  return (gh?`<button class="banner" style="border-color:var(--bad)" onclick="openGhosts()"><b>${gh} model${gh>1?'s':''} without a name</b><span>Created by a sync error. Tap to clean up</span></button>`:'')+(n?`<button class="banner" onclick="importProducts()"><b>${n} product${n>1?'s':''} from your E-com orders ${n>1?'aren’t':'isn’t'} in stock yet</b><span>Review and add them at 0 pairs</span></button>`:'')+`<div class="searchw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="search" id="q" placeholder="Search models" autocomplete="off"><button class="arrb" onclick="openArrange()" aria-label="Arrange brands and models" title="Arrange">${ARR_ICON}</button></div>
   ${brandChips()}
   <div class="list" id="mlist">${modelCards()}</div>`;
 }
@@ -2255,6 +2282,30 @@ function saveModel(){
   // link any waiting E-com parcels that now match this model
   let linked=0;S.ships.forEach(s=>{if(!s.modelId&&s.cat!=='received'){const g=guessMatch(s.product||'');if(g.modelId===edit.id&&g.size){s.modelId=g.modelId;s.size=g.size;take(s);linked++}}});
   save();closeSheet();toast((isNew?'Model added':'Saved')+(linked?` · ${linked} E-com order(s) linked`:''));
+}
+/* ----- clean-up of models created by the old sync error ("Model without name") ----- */
+const ghosts=()=>S.models.filter(m=>m.ghost||m.name==='Model without name');
+const sizesTxt=m=>Object.entries(m.sizes||{}).filter(([,v])=>v).map(([k,v])=>`${esc(k)}: <b>${v}</b>`).join(' · ')||'no pairs';
+function openGhosts(){
+  const G=ghosts();if(!G.length){closeSheet();return render()}
+  const real=S.models.filter(m=>!(m.ghost||m.name==='Model without name')).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const empty=G.filter(g=>!Object.values(g.sizes||{}).some(v=>v>0)&&!S.ships.some(x=>x.modelId===g.id));
+  sheet(`<h2>Models without a name<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="hint">These were created by a sync error between your devices (fixed in version 22). Their numbers are leftovers of changes made to models that no longer exist, usually 0 or below. They are not real shoes.</div>
+    ${empty.length?`<button class="btn acc" style="width:100%;margin:6px 0 12px;padding:14px" onclick="delGhosts()">Delete the ${empty.length} empty one${empty.length>1?'s':''} (0 or fewer pairs)</button>`:''}
+    <div class="list" style="margin-top:0">${G.map(g=>{const o=S.ships.filter(x=>x.modelId===g.id).length,pos=Object.values(g.sizes||{}).some(v=>v>0);
+      return`<div class="card"><div class="t">Model without name</div><div class="hint" style="margin:4px 0">${sizesTxt(g)}${o?` · ${o} order${o>1?'s':''} linked`:''}</div>
+      ${pos||o?`<label style="margin-top:6px">Move its ${pos?'pairs':''}${pos&&o?' and ':''}${o?'orders':''} to</label><div class="row"><select id="gt_${g.id}" style="flex:1"><option value="">Choose the real model…</option>${real.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><button class="btn sm acc" onclick="mergeGhost('${g.id}')">Move</button></div>`:''}
+      <button class="btn sm badb" style="margin-top:8px" onclick="delGhost('${g.id}')">Delete${pos?' (its pairs are lost)':''}</button></div>`}).join('')}</div>`);
+}
+function delGhost(id){S.models=S.models.filter(m=>m.id!==id);S.ships.forEach(x=>{if(x.modelId===id){x.modelId='';x.stockTaken=false}});_mIdx=new Map();save();openGhosts();render()}
+function delGhosts(){const ids=new Set(ghosts().filter(g=>!Object.values(g.sizes||{}).some(v=>v>0)&&!S.ships.some(x=>x.modelId===g.id)).map(g=>g.id));
+  S.models=S.models.filter(m=>!ids.has(m.id));_mIdx=new Map();save();toast(ids.size+' empty model'+(ids.size>1?'s':'')+' deleted');openGhosts();render()}
+function mergeGhost(id){
+  const g=model(id),t=model($('#gt_'+id).value);if(!g||!t)return toast('Choose the real model first');
+  for(const k in g.sizes){const v=g.sizes[k];if(v>0)t.sizes[k]=(t.sizes[k]||0)+v}
+  S.ships.forEach(x=>{if(x.modelId===id){x.modelId=t.id;if(!(x.size in t.sizes))t.sizes[x.size]=0}});
+  S.models=S.models.filter(m=>m.id!==id);_mIdx=new Map();save();toast('Moved to '+t.name);openGhosts();render();
 }
 function delModel(){
   const used=S.ships.filter(s=>s.modelId===edit.id).length;
@@ -2533,7 +2584,7 @@ if(!window.__RESCUE)(async()=>{
   if((S.settings.stockV||0)<2){S.settings.stockV=2;S.settings.stockOnDispatch=false;
     S.sync.settingsDirty=true; // orders already waiting leave stock when scanned in Dispatch or shipped by E-com (taking them here on every phone could count them twice)
     save()}
-  try{if(!isWorker()&&relinkAll())save()}catch(_){}
+  // stuck orders are linked during the E-com check, on the one device that does it (never on every phone at start-up)
   if(!S.settings.zrGone){ // E-com Delivery removed: erase its account details and its orders (stock counts stay as they are)
     ZR_GONE.forEach(k=>delete S.settings[k]);S.settings.provider='ecom';
     if(!isWorker()){const gone=new Set(S.ships.filter(x=>x.source==='zr').map(x=>x.tracking));
