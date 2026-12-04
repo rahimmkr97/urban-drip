@@ -394,7 +394,7 @@ async function load(){
 }
 let saveT;
 const idle=f=>window.requestIdleCallback?requestIdleCallback(f,{timeout:1200}):setTimeout(f,0);
-function save(){clearTimeout(saveT);saveT=setTimeout(()=>idle(async()=>{
+function save(){try{stockTick()}catch(e){console.error('stock',e)}clearTimeout(saveT);saveT=setTimeout(()=>idle(async()=>{
   markDirty();
   try{const db=await idb();db.transaction(STORE,'readwrite').objectStore(STORE).put(S,'state')}
   catch(e){try{localStorage.setItem('shoe-state',JSON.stringify(S))}catch(_){toast('Could not save!')}}
@@ -406,6 +406,108 @@ addEventListener('visibilitychange',()=>{if(document.hidden&&saveT)saveNow()});a
 /* ================= state ================= */
 let S={models:[],ships:[],charges:[],settings:{apiKey:'',tenant:'',mode:'proxy',proxyUrl:'',autoSync:true,lastSync:0},sync:newSync(),cloud:null};
 function newSync(){return{v:2,base:{},pending:{},full:{},since:{}}}
+/* ================= stock ledger (v23) =================
+   Pair counts are never stored as numbers that devices add to or subtract from. Each count is the sum of records:
+   - mv_s_<model>  starting counts, written once when the ledger starts
+   - mv_<random>   one record per change made by a person (Stock editor, restore, merge…), never changed again
+   - mv_o_<order>  the current effect of one order line on the stock (−1 while its pair is out, +1 for a pair that came back…).
+                   Its name is the order's own id, so devices that see the same order write the same record: an order can never count twice.
+   The records live in their own place online (users/{uid}/ledger/…), which older versions of the app never touch.
+   The device that checks E-com also writes the current counts into each model (sizes), for workers and older versions to read.
+   Workers send their changes through the model ("inbox"); an admin device turns each one into a record. */
+let CALC={},calcReady=false,ledgerBusy=false,stockReason='';
+const ledgerOn=()=>!!(S.ledger&&S.ledger.on);
+const effKey=(m,k)=>m+'|'+k;
+function workerView(id,r){ // a worker sees the published counts plus the changes still waiting in the inbox
+  const o=Object.assign({},(S.pubSeen||{})[id]||{});const ib=(r&&r.inbox)||{};
+  for(const w in ib){const e=ib[w]&&ib[w].e||{};for(const x in e){const i=x.lastIndexOf('|');if(x.slice(0,i)!==id)continue;const k=x.slice(i+1);o[k]=(+o[k]||0)+(+e[x]||0)}}
+  return o}
+function shipEffect(sh){const e={},q=+sh.qty||1,add=(m,k,d)=>{if(!m||k==null||k==='')return;const x=effKey(m,String(k));e[x]=(e[x]||0)+d;if(!e[x])delete e[x]};
+  if(sh.modelId&&sh.size){if(sh.stockTaken)add(sh.modelId,sh.size,-q);if(sh.backAdded)add(sh.modelId,sh.size,q)}
+  if(sh.exBack&&sh.exBack.received)(sh.exBack.items||[]).forEach(it=>add(it.modelId,it.size,+it.qty||1));
+  return e}
+const sameE=(a,b)=>{a=a||{};b=b||{};const ka=Object.keys(a).filter(k=>a[k]),kb=Object.keys(b).filter(k=>b[k]);return ka.length===kb.length&&ka.every(k=>a[k]===b[k])};
+function addMove(id,rec){S.mv=S.mv||{};S.mvq=S.mvq||[];S.mv[id]=Object.assign({at:Date.now(),by:devLabel()},rec);if(!S.mvq.includes(id))S.mvq.push(id)}
+const devLabel=()=>((cloud.user&&cloud.user.email)||'')+(typeof devName==='function'?' · '+devName():'');
+function computeStock(){const C={};for(const id in S.mv||{}){const v=S.mv[id];if(!v||!v.e)continue;for(const x in v.e){const i=x.lastIndexOf('|'),m=x.slice(0,i),k=x.slice(i+1),d=+v.e[x]||0;if(!d)continue;const o=C[m]||(C[m]={});o[k]=(o[k]||0)+d}}return C}
+function canWriteOrders(){return!!(cloud.user&&S.sync.full&&S.sync.full.ships&&(!isWorker()||writeCols().includes('ships')))}
+function stockTick(){ // after every change: record what a person changed, keep order records up to date, recount
+  if(!ledgerOn())return;
+  if(!calcReady){CALC={};S.models.forEach(m=>{if(m&&m.id&&isMap(m.sizes))CALC[m.id]=Object.assign({},m.sizes)});calcReady=true}   // app just opened: these are the last counts, not changes
+  if(isWorker()){
+    for(const m of S.models){if(!m||!m.id||!isMap(m.sizes))continue;const prev=CALC[m.id]||{},e={};
+      new Set([...Object.keys(m.sizes),...Object.keys(prev)]).forEach(k=>{const d=(+m.sizes[k]||0)-(+prev[k]||0);if(d)e[effKey(m.id,k)]=d});
+      if(Object.keys(e).length){m.inbox=Object.assign({},m.inbox||{});m.inbox[uid()]={e,at:Date.now(),by:devLabel()}}
+      const v=workerView(m.id,m),n={};Object.keys(m.sizes).concat(Object.keys(v)).forEach(k=>{n[k]=+v[k]||0});m.sizes=n;CALC[m.id]=Object.assign({},n)}
+    return}
+  // 1. changes made by a person (any code that edits model.sizes directly)
+  for(const m of S.models){if(!m||!m.id||!isMap(m.sizes))continue;const prev=CALC[m.id]||{};const e={};   // a model made here after the start: its first pairs are recorded
+    new Set([...Object.keys(m.sizes),...Object.keys(prev)]).forEach(k=>{const d=(+m.sizes[k]||0)-(+prev[k]||0);if(d)e[effKey(m.id,k)]=d});
+    if(Object.keys(e).length)addMove('mv_'+uid(),{e,r:stockReason||'edit'});}
+  stockReason='';
+  // 2. order lines: one record per order line, holding its current effect
+  if(canWriteOrders()){const seen=new Set();
+    for(const sh of S.ships){const id='mv_o_'+sh.id;seen.add(id);const e=shipEffect(sh),cur=S.mv[id];
+      if(!sameE(cur&&cur.e,e))addMove(id,{e,r:'order',ref:sh.tracking||'',cust:sh.customer||''})}
+    for(const id in S.mv)if(id.startsWith('mv_o_')&&!seen.has(id)&&Object.keys(S.mv[id].e||{}).length)addMove(id,{e:{},r:'order',ref:S.mv[id].ref||''});}
+  // 3. recount every model from the records
+  const C=computeStock();
+  for(const m of S.models){if(!m||!m.id)continue;const c=C[m.id]||{},n={};
+    Object.keys(isMap(m.sizes)?m.sizes:{}).concat(Object.keys(c)).forEach(k=>{n[k]=c[k]||0});m.sizes=n;CALC[m.id]=Object.assign({},n)}
+}
+async function ledgerStart(){ // once: turn the current counts into starting records
+  if(ledgerOn()||ledgerBusy||isWorker()&&!Object.keys(S.mv||{}).some(k=>k.startsWith('mv_s_')))return;
+  S.mv=S.mv||{};S.mvq=S.mvq||[];
+  const adopt=()=>{S.ledger={on:true,at:Date.now()};calcReady=true;CALC={};S.models.forEach(m=>{if(m&&m.id)CALC[m.id]=Object.assign({},m.sizes)});stockTick();save();render()};
+  if(Object.keys(S.mv).some(k=>k.startsWith('mv_s_')))return adopt();         // another device already started it
+  if(isWorker())return;
+  if(!fb||!cloud.user)return;   // the records start only on a signed-in device (they belong to the account)
+  const signed=true;
+  if(!(S.sync.full&&S.sync.full.models&&S.sync.full.ships))return;   // wait for the full download first
+  if(!S.sync.full.ledger)return;
+  ledgerBusy=true;
+  try{
+    if(signed&&fb.F.runTransaction){const{F,db}=fb,ref=F.doc(db,'users',cloud.user.uid,'meta','ledger');
+      const mine=await F.runTransaction(db,async t=>{const d=await t.get(ref);if(d.exists())return false;t.set(ref,{v:1,by:devLabel(),at:Date.now()});return true});
+      if(!mine){ledgerBusy=false;return}}   // another device is starting it: its records arrive in a moment
+    const eff={};S.ships.forEach(sh=>{const e=shipEffect(sh);if(Object.keys(e).length)addMove('mv_o_'+sh.id,{e,r:'order',ref:sh.tracking||'',cust:sh.customer||''});for(const x in e)eff[x]=(eff[x]||0)+e[x]});
+    S.models.forEach(m=>{if(!m||!m.id)return;const e={};Object.keys(m.sizes||{}).forEach(k=>{const v=(+m.sizes[k]||0)-(eff[effKey(m.id,k)]||0);if(v)e[effKey(m.id,k)]=v});
+      Object.keys(eff).forEach(x=>{if(x.startsWith(m.id+'|')&&!(x.slice(m.id.length+1) in (m.sizes||{}))){e[x]=-eff[x]}});
+      addMove('mv_s_'+m.id,{e,r:'start'})});
+    S.ledger={on:true,at:Date.now(),started:true};calcReady=true;CALC={};S.models.forEach(m=>{if(m&&m.id)CALC[m.id]=Object.assign({},m.sizes)});
+    stockTick();save();render();pushChanges();
+  }catch(e){console.warn('ledger',e)}
+  ledgerBusy=false;
+}
+function applyLedger(snap){
+  let ch=false;S.mv=S.mv||{};
+  snap.docChanges().forEach(c=>{if(c.type==='removed')return;const r=c.doc.data(),id=c.doc.id;
+    const srv=r._srv&&r._srv.toMillis?r._srv.toMillis():(typeof r._srv==='number'?r._srv:0);if(srv>(S.sync.since.ledger||0))S.sync.since.ledger=srv;
+    if((S.mvq||[]).includes(id))return;const v=strip(r);delete v.id;
+    if(JSON.stringify(S.mv[id])!==JSON.stringify(v)){S.mv[id]=v;ch=true}});
+  if(!S.sync.full.ledger){S.sync.full.ledger=true;if(!ledgerOn())setTimeout(ledgerStart,500)}
+  if(!S.sync.since.ledger)S.sync.since.ledger=Date.now()-3600e3;
+  if(ch){save();render()}else save();
+}
+/* the counts written into each model, for workers and older versions */
+const publisher=()=>!isWorker()&&ledgerOn()&&!!cloud.user&&cloud.isChecker!==false;
+const samePub=(a,b)=>{a=a||{};b=b||{};const k=new Set([...Object.keys(a),...Object.keys(b)]);for(const x of k)if((+a[x]||0)!==(+b[x]||0))return false;return true};
+async function pushPub(){
+  if(!publisher()||!fb)return;S.pubSeen=S.pubSeen||{};const{F,db}=fb,uid=dataUid();
+  const todo=S.models.filter(m=>m&&m.id&&!m.ghost&&!samePub(S.pubSeen[m.id],m.sizes));if(!todo.length)return;
+  for(let i=0;i<todo.length;i+=300){const part=todo.slice(i,i+300),w=F.writeBatch(db),val={};
+    part.forEach(m=>{val[m.id]=clone(m.sizes);w.set(F.doc(db,'users',uid,'models',m.id),{id:m.id,name:m.name,sizes:val[m.id],pubV:1,_ts:Date.now(),_srv:F.serverTimestamp()},{merge:true})});
+    await w.commit();part.forEach(m=>{S.pubSeen[m.id]=val[m.id]})}
+}
+async function pushMoves(){
+  const Q=(S.mvq||[]).slice();if(!Q.length||!fb||!cloud.user)return;
+  const{F,db}=fb,uid=dataUid();
+  for(let i=0;i<Q.length;i+=300){const part=Q.slice(i,i+300),w=F.writeBatch(db);
+    part.forEach(id=>{const v=S.mv[id];if(v)w.set(F.doc(db,'users',uid,'ledger',id),Object.assign({},clone(v),{_ts:Date.now(),_srv:F.serverTimestamp()}))});
+    const sent={};part.forEach(id=>sent[id]=JSON.stringify(S.mv[id]));
+    await w.commit();S.mvq=(S.mvq||[]).filter(x=>!(x in sent)||JSON.stringify(S.mv[x])!==sent[x]);}
+  save();
+}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const zrId=k=>'zr-'+String(k).replace(/[^\w.-]/g,'_');
 const $=s=>document.querySelector(s);
@@ -437,11 +539,11 @@ function take(sh){
   if(sh.legacy||sh.swapFrom||sh.stockTaken||!sh.modelId||!sh.size||sh.cat==='received'||sh.cat==='swapped')return; // a swap order uses the returned pair, not your stock
   if(waitsDispatch(sh))return;   // the pair leaves stock when the order is scanned in Dispatch
   const m=model(sh.modelId);if(!m)return;
-  m.sizes[sh.size]=(m.sizes[sh.size]||0)-(sh.qty||1);sh.stockTaken=true;
+  if(!ledgerOn())m.sizes[sh.size]=(m.sizes[sh.size]||0)-(sh.qty||1);sh.stockTaken=true;
 }
 function giveBack(sh){
   if(!sh.stockTaken)return;
-  const m=model(sh.modelId);if(m)m.sizes[sh.size]=(m.sizes[sh.size]||0)+(sh.qty||1);
+  const m=model(sh.modelId);if(m&&!ledgerOn())m.sizes[sh.size]=(m.sizes[sh.size]||0)+(sh.qty||1);
   sh.stockTaken=false;
 }
 function setCat(sh,cat,note){
@@ -451,7 +553,7 @@ function setCat(sh,cat,note){
 }
 function receiveBack(sh){
   if(sh.stockTaken)giveBack(sh);
-  else if((sh.legacy||sh.swapFrom||sh.cat==='swapped')&&sh.modelId&&sh.size){const m=model(sh.modelId);if(m)m.sizes[sh.size]=(m.sizes[sh.size]||0)+(sh.qty||1)}
+  else if((sh.legacy||sh.swapFrom||sh.cat==='swapped')&&sh.modelId&&sh.size&&!sh.backAdded){const m=model(sh.modelId);if(m&&!ledgerOn())m.sizes[sh.size]=(m.sizes[sh.size]||0)+(sh.qty||1);if(ledgerOn())sh.backAdded=true}
   setCat(sh,'received','Pair returned to stock')}
 
 /* ================= E-com Delivery ================= */
@@ -866,8 +968,8 @@ async function importLease(force){
   const ref=F.doc(db,'users',cloud.user.uid,'meta','importer');
   try{return await F.runTransaction(db,async t=>{
     const d=await t.get(ref),x=d.exists()?d.data():null,now=Date.now();
-    if(x&&x.dev!==S.devId&&x.until>now&&!force){cloud.checker={name:x.name||'another device',until:x.until};return false}
-    t.set(ref,{dev:S.devId,name:devName(),until:now+5*60e3,at:now});cloud.checker=null;return true;
+    if(x&&x.dev!==S.devId&&x.until>now&&!force){cloud.checker={name:x.name||'another device',until:x.until};cloud.isChecker=false;return false}
+    t.set(ref,{dev:S.devId,name:devName(),until:now+5*60e3,at:now});cloud.checker=null;cloud.isChecker=true;return true;
   })}catch(e){console.warn('lease',e);return false}
 }
 async function sync(silent,full){
@@ -978,13 +1080,14 @@ function mergeRec(remote,patch,base){ // remote + this device's changes
   }
   return r;
 }
+const zeroSizes=r=>{if(!r||!isMap(r.sizes))return r;const o=Object.assign({},r,{sizes:{}});for(const x in r.sizes)o.sizes[x]=0;return o};
 function markDirty(){
   const P=S.sync.pending,B=S.sync.base,full=S.sync.full||{};
   for(const col of syncCols()){
     const ids=new Set();
     for(const r of S[col]){ids.add(r.id);const k=col+'|'+r.id,b=B[k];
       if(b===undefined){if(full[col])P[k]=1;continue}   // new here (after the first full download)
-      if(b==='DEL'||!sameRec(b,r))P[k]=1;}
+      if(b==='DEL'||!sameRec(col==='models'&&ledgerOn()?zeroSizes(b):b,col==='models'&&ledgerOn()?zeroSizes(r):r))P[k]=1;}
     for(const k in B)if(k.startsWith(col+'|')&&B[k]!=='DEL'&&!ids.has(k.slice(col.length+1)))P[k]=1;
   }
 }
@@ -1012,6 +1115,9 @@ function startSync(){
     const q=since[col]?F.query(ref,F.where('_srv','>',F.Timestamp.fromMillis(since[col]-(window.SYNC_MARGIN??120000)))):ref;
     unsub.push(F.onSnapshot(q,snap=>applyRemote(col,snap),onErr));
   }
+  if(!isWorker()){const lref=F.collection(db,'users',uid,'ledger'),ls=since.ledger;
+    const lq=ls?F.query(lref,F.where('_srv','>',F.Timestamp.fromMillis(ls-(window.SYNC_MARGIN??120000)))):lref;
+    unsub.push(F.onSnapshot(lq,applyLedger,onErr));}
   if(isWorker()){ // the admin can change this worker's permissions at any time
     const me=String(cloud.user.email||'').toLowerCase();
     unsub.push(F.onSnapshot(F.doc(db,'users',uid,'members',me),d=>{
@@ -1040,6 +1146,10 @@ function startSync(){
 }
 const inflight=new Set(),deferred={};
 function applyDoc(col,id,r){ // merge one cloud document into this device; returns true if local data changed
+  if(col==='models'&&id.startsWith('mv_')){ // a stock record
+    if(r.deleted||!r.e)return false;S.mv=S.mv||{};const v=strip(r);delete v.kind;delete v.id;
+    if((S.mvq||[]).includes(id))return false;   // ours, not uploaded yet: ours is newer
+    if(JSON.stringify(S.mv[id])===JSON.stringify(v))return false;S.mv[id]=v;return true}
   const B=S.sync.base,P=S.sync.pending,arr=S[col],k=col+'|'+id;
   if(inflight.has(k)){deferred[k]=r;return false}             // our own upload for this record is on its way: apply after it lands
   const i=arr.findIndex(x=>x.id===id),loc=i>=0?arr[i]:null,b=B[k];
@@ -1051,12 +1161,18 @@ function applyDoc(col,id,r){ // merge one cloud document into this device; retur
       if(!isWorker()){B[k]=clone(rem);P[k]=1}else B[k]='DEL';
       if(loc){arr.splice(i,1);return true}return false}
   }
+  if(col==='models'){S.pubSeen=S.pubSeen||{};if(rem.pubV&&isMap(rem.sizes))S.pubSeen[id]=clone(rem.sizes);
+    if(isWorker()&&rem.pubV&&!ledgerOn()){S.ledger={on:true,worker:true,at:Date.now()};CALC={};calcReady=true;S.models.forEach(m=>{if(m&&m.id)CALC[m.id]=Object.assign({},m.sizes)})}
+    if(!isWorker()&&isMap(rem.inbox))for(const w in rem.inbox){const x=rem.inbox[w];if(x&&x.e&&!(S.mv||{})['mv_w_'+w])addMove('mv_w_'+w,{e:x.e,r:'worker change',by:x.by||'worker',at:x.at||Date.now()})}}
+  if(col==='models'&&ledgerOn()&&isMap(rem.sizes)){const c=isWorker()?workerView(id,rem):(CALC[id]||(loc&&loc.sizes)||{}),n={};Object.keys(rem.sizes).concat(Object.keys(c)).forEach(x=>{n[x]=+c[x]||0});rem.sizes=n} // counts come from the records, never from the model document
   if(!loc){
     if(b!==undefined&&b!=='DEL'&&P[k]){B[k]=clone(rem);return false} // deleted here, deletion not uploaded yet
-    arr.push(clone(rem));B[k]=clone(rem);return true;
+    arr.push(clone(rem));B[k]=clone(rem);if(col==='models'&&ledgerOn())CALC[id]=Object.assign({},rem.sizes);return true;
   }
   const patch=(b===undefined||b==='DEL')?{}:diffRec(b,loc);        // this device's changes not yet in the cloud
-  const merged=mergeRec(rem,patch,b),ch=!sameRec(merged,loc);
+  const merged=mergeRec(rem,patch,b);if(col==='models'&&ledgerOn()&&isMap(merged.sizes)){const c=isWorker()?workerView(id,merged):(CALC[id]||loc.sizes||{});for(const x of new Set([...Object.keys(merged.sizes),...Object.keys(c)]))merged.sizes[x]=+c[x]||0;if(isWorker())CALC[id]=Object.assign({},merged.sizes)}
+  if(col==='models'&&!isWorker()&&isMap(merged.inbox)&&Object.keys(merged.inbox).length&&ledgerOn())merged.inbox={};   // admin: worker changes are now records
+  const ch=!sameRec(merged,loc);
   if(ch)arr[i]=merged;
   B[k]=clone(rem);
   if(Object.keys(patch).length&&!sameRec(merged,rem))P[k]=1;else delete P[k];
@@ -1073,12 +1189,14 @@ function applyRemote(col,snap){
     if(srv>(S.sync.since[col]||0))S.sync.since[col]=srv;
     if(applyDoc(col,id,r))changed=true;
   });
+  if(firstSnap[col]&&!ledgerOn())setTimeout(ledgerStart,800);
   if(firstSnap[col]){ // first full download: records only on this device get uploaded
     firstSnap[col]=false;
     arr.forEach(x=>{const k=col+'|'+x.id;if(S.sync.base[k]===undefined)P[k]=1});
     S.sync.full[col]=true;setTimeout(pushChanges,50);
   }
   if(!S.sync.since[col])S.sync.since[col]=Date.now()-3600e3;
+  if(col==='models'&&isWorker()&&ledgerOn()&&changed)S.models.forEach(m=>{if(m&&m.id&&!CALC[m.id])CALC[m.id]=Object.assign({},m.sizes)});
   if(pre&&changed){const after=totalPairs(arr);if(after<before){cloud.lastDrop={at:Date.now(),from:before,to:after};takeSnapshot(`Before another device lowered the stock (${before} → ${after} pairs)`,false,pre)}}
   cloud.state=Object.keys(P).length?'syncing':'ok';cloud.last=Date.now();
   if(Object.keys(P).length)setTimeout(pushChanges,100);
@@ -1103,10 +1221,11 @@ const cleanDoc=r=>{const o=JSON.parse(JSON.stringify(r));delete o._srv;return o}
 async function pushChanges(){
   if(!fb||!cloud.user||pushing)return;
   const P=S.sync.pending;if(isWorker()){const wc=writeCols();Object.keys(P).forEach(k=>{if(!wc.includes(k.split('|')[0]))delete P[k]})}const keys=Object.keys(P);
-  if(!keys.length&&!S.sync.settingsDirty){cloud.state='ok';updateBadge();return}
+  if(!keys.length&&!S.sync.settingsDirty&&!(S.mvq&&S.mvq.length)&&!(publisher()&&S.models.some(m=>m&&m.id&&!m.ghost&&!samePub((S.pubSeen||{})[m.id],m.sizes)))){cloud.state='ok';updateBadge();return}
   pushing=true;cloud.state='syncing';updateBadge();
   const{F,db}=fb,uid=dataUid();let bad=0,firstErr='';
   try{
+    try{await pushMoves();await pushPub()}catch(e){if(e.code==='permission-denied')throw e;console.warn('moves',e)}
     // settings first: your E-com key reaches the other devices right away, even before thousands of orders are uploaded
     if(S.sync.settingsDirty&&!isWorker())syncSettingsNow();
     const B=S.sync.base,abs=S.sync.abs||{};
@@ -1117,12 +1236,12 @@ async function pushChanges(){
         if(!r){if(b===undefined||b==='DEL'){delete P[k];continue}ops.push({k,ref,data:{id,deleted:true,_ts:Date.now()},merge:false,base:b,next:'DEL'});continue}
         const cur=clone(strip(r));
         if(b===undefined||b==='DEL'){ops.push({k,ref,data:cur,merge:false,base:b,next:cur});continue}
-        const d=diffRec(b,r);if(!Object.keys(d).length){delete P[k];continue}
+        const L=col==='models'&&ledgerOn(),d=diffRec(L?zeroSizes(b):b,L?zeroSizes(r):r);if(!Object.keys(d).length){delete P[k];continue}
         const data={};
         for(const f in d){const v=d[f];
           if(v&&v.__del)data[f]=F.deleteField();
           else if(v&&v.__sub){data[f]={};for(const x in v.__sub){const sv=v.__sub[x];
-            data[f][x]=sv&&sv.__del?F.deleteField():(col==='models'&&f==='sizes'&&typeof sv==='number'&&!abs[k])?F.increment(sv-(isMap(b.sizes)&&typeof b.sizes[x]==='number'?b.sizes[x]:0)):clone(sv)}}
+            data[f][x]=sv&&sv.__del?F.deleteField():(col==='models'&&f==='sizes'&&ledgerOn())?F.increment(0):(col==='models'&&f==='sizes'&&typeof sv==='number'&&!abs[k])?F.increment(sv-(isMap(b.sizes)&&typeof b.sizes[x]==='number'?b.sizes[x]:0)):clone(sv)}}
           else data[f]=clone(v)}
         if(col==='models'){data.id=id;if(cur.name)data.name=cur.name}
         data._ts=Date.now();ops.push({k,ref,data,merge:true,base:b,next:cur});
@@ -1197,7 +1316,7 @@ async function cloudSignIn(create){
   catch(e){cloud.err=AUTH_MSG[e.code]||e.message;render()}
 }
 async function cloudSignOut(){if(!confirm(isWorker()?'Sign out of the worker account?':'Sign out? Your data stays on this phone but stops being backed up.'))return;stopSync();if(isWorker()){S.models=[];S.sync=newSync();S.cloud.role='';S.cloud.owner=''}save();await fb.A.signOut(fb.auth)}
-const APP_VERSION='22.0';
+const APP_VERSION='23.0';
 let cloudCheck=null;
 function diagText(){
   const s=S.settings,c=cloudCheck,yes='<b style="color:var(--ok)">yes</b>',no='<b style="color:var(--bad)">no</b>';
@@ -1372,13 +1491,13 @@ function exReceive(tr){
   const L=linesOf(tr)[0];if(!L||!L.exBack)return;
   const items=L.exBack.items.length?L.exBack.items:[];
   if(!items.length){const mid=$('#exm-'+L.id)&&$('#exm-'+L.id).value,sz=$('#exs-'+L.id)&&$('#exs-'+L.id).value;if(!mid||!sz)return toast('Choose the pair that came back');items.push({modelId:mid,size:sz,qty:1});L.exBack.items=items}
-  items.forEach(it=>{const m=model(it.modelId);if(m)m.sizes[it.size]=(m.sizes[it.size]||0)+(it.qty||1)});
+  if(!ledgerOn())items.forEach(it=>{const m=model(it.modelId);if(m)m.sizes[it.size]=(m.sizes[it.size]||0)+(it.qty||1)});
   L.exBack.received=true;L.exBack.at=Date.now();L.history=L.history||[];L.history.push({at:Date.now(),cat:L.cat,note:'Exchange: old pair back in stock'});
   save();render();toast(`${items.reduce((a,i)=>a+(i.qty||1),0)} pair(s) back in stock`);
 }
 function exUndoReceive(tr){
   const L=linesOf(tr)[0];if(!L||!L.exBack||!L.exBack.received)return;
-  L.exBack.items.forEach(it=>{const m=model(it.modelId);if(m)m.sizes[it.size]=(m.sizes[it.size]||0)-(it.qty||1)});
+  if(!ledgerOn())L.exBack.items.forEach(it=>{const m=model(it.modelId);if(m)m.sizes[it.size]=(m.sizes[it.size]||0)-(it.qty||1)});
   L.exBack.received=false;save();render();
 }
 function exSizes(id){const m=model($('#exm-'+id).value);$('#exs-'+id).innerHTML=m?sortSizes(m.sizes).map(k=>`<option>${esc(k)}</option>`).join(''):'<option value="">Size</option>'}
@@ -1413,7 +1532,7 @@ async function resolveRole(u){
     const w=d.exists()?d.data():null;
     if(w&&w.owner&&w.owner!==u.uid){
       if(S.cloud.role!=='worker'||S.cloud.owner!==w.owner){ // becoming a worker on this device: keep only the shared stock
-        S.ships=[];S.charges=[];S.alerts=[];S.models=[];S.sync=newSync();S.settings=Object.assign({},S.settings,{apiKey:'',tenant:'',autoSync:false,lastSync:0});
+        S.ships=[];S.charges=[];S.alerts=[];S.models=[];S.sync=newSync();S.mv={};S.mvq=[];S.ledger=null;CALC={};S.settings=Object.assign({},S.settings,{apiKey:'',tenant:'',autoSync:false,lastSync:0});
       }
       S.cloud.role='worker';S.cloud.owner=w.owner;S.cloud.storeName=w.storeName||'';
       try{const md=await F.getDoc(F.doc(db,'users',w.owner,'members',email));S.cloud.perms=md.exists()?(md.data().perms||null):null;dropHiddenCols()}catch(_){ /* rules not updated yet: stock only */ }
@@ -1635,7 +1754,7 @@ async function restoreSnap(i){
   const L=await loadSnaps(),x=L[i];if(!x)return;
   if(!confirm(`Put back the stock from ${new Date(x.at).toLocaleString('fr-DZ')} (${x.pairs} pairs)? Current counts are saved as a restore point first.`))return;
   await takeSnapshot('Before restoring an older copy');
-  S.sync.abs=S.sync.abs||{};
+  S.sync.abs=S.sync.abs||{};stockReason='restore point';
   x.models.forEach(sm=>{let m=model(sm.id);
     if(!m){m={id:sm.id,name:sm.name,brand:sm.brand,order:sm.order,ref:'',color:'',price:'',keywords:'',photo:'',sizes:{}};S.models.push(m)}
     m.sizes=clone(sm.sizes);S.sync.abs['models|'+m.id]=1;});
@@ -2257,7 +2376,8 @@ function drawModel(){
     ${cm?`<button class="rm" onclick="rmSize('${esc(k)}')">remove</button>`:''}</div>`).join('')}</div>
   ${cm?`<div class="row" style="margin-top:8px"><input id="newSize" placeholder="Size, e.g. 42 or 38-44" style="flex:1"><button class="btn ghost" onclick="addSize()">Add size</button></div>`:''}
   <div class="row" style="margin-top:16px">${cm||ce?`<button class="btn acc" style="flex:1" onclick="saveModel()">Save</button>`:`<button class="btn ghost" style="flex:1" onclick="closeSheet()">Close</button>`}
-  ${m.isNew||isWorker()?'':`<button class="btn badb" onclick="delModel()">Delete</button>`}</div>`);
+  ${m.isNew||isWorker()?'':`<button class="btn badb" onclick="delModel()">Delete</button>`}</div>
+  ${!m.isNew&&!isWorker()&&ledgerOn()?`<button class="btn ghost" style="width:100%;margin-top:8px" onclick="openHistory('${m.id}')">History: every pair in and out</button>`:''}`);
 }
 function grab(){const b=$('#mBrand').value.trim();if(b!==(edit.brand||''))edit.brandSet=true;Object.assign(edit,{brand:b,name:$('#mName').value.trim(),ref:$('#mRef').value.trim(),color:$('#mCol').value.trim(),price:$('#mPrice').value.trim(),keywords:$('#mKw').value.trim()})}
 function bump(k,d){grab();edit.sizes[k]=(edit.sizes[k]||0)+d;drawModel()}
@@ -2302,11 +2422,32 @@ function delGhost(id){S.models=S.models.filter(m=>m.id!==id);S.ships.forEach(x=>
 function delGhosts(){const ids=new Set(ghosts().filter(g=>!Object.values(g.sizes||{}).some(v=>v>0)&&!S.ships.some(x=>x.modelId===g.id)).map(g=>g.id));
   S.models=S.models.filter(m=>!ids.has(m.id));_mIdx=new Map();save();toast(ids.size+' empty model'+(ids.size>1?'s':'')+' deleted');openGhosts();render()}
 function mergeGhost(id){
-  const g=model(id),t=model($('#gt_'+id).value);if(!g||!t)return toast('Choose the real model first');
+  const g=model(id),t=model($('#gt_'+id).value);if(!g||!t)return toast('Choose the real model first');stockReason='merge';
   for(const k in g.sizes){const v=g.sizes[k];if(v>0)t.sizes[k]=(t.sizes[k]||0)+v}
   S.ships.forEach(x=>{if(x.modelId===id){x.modelId=t.id;if(!(x.size in t.sizes))t.sizes[x.size]=0}});
   S.models=S.models.filter(m=>m.id!==id);_mIdx=new Map();save();toast('Moved to '+t.name);openGhosts();render();
 }
+/* ----- history of one model: every record that moves its pairs ----- */
+const RLABEL={start:'Starting count',edit:'Changed by hand','worker change':'Changed by a worker','restore point':'Restore point','sold order deleted':'Sold order deleted from the app',undo:'Undo',merge:'Moved from a model without name'};
+function openHistory(mid){
+  const m=model(mid);if(!m)return;const rows=[];
+  for(const id in S.mv||{}){const v=S.mv[id];if(!v||!v.e)continue;const d={};for(const x in v.e){const i=x.lastIndexOf('|');if(x.slice(0,i)===mid&&v.e[x])d[x.slice(i+1)]=v.e[x]}
+    if(!Object.keys(d).length)continue;rows.push({id,v,d})}
+  rows.sort((a,b)=>(b.v.at||0)-(a.v.at||0));
+  const undone=new Set(rows.filter(r=>r.v.r==='undo').map(r=>r.v.ref));
+  const fmt=d=>Object.entries(d).map(([k,n])=>`<span class="pill ${n<0?'p-toReturn':'p-delivered'}" style="margin:2px 4px 0 0">${esc(k)}: ${n>0?'+':''}${n}</span>`).join('');
+  sheet(`<h2>History · ${esc(m.name)}<button class="x" onclick="closeSheet()">×</button></h2>
+    <div class="hint">Every pair that came in or went out. The count of each size is the total of these lines, so nothing can change it without leaving a line here.</div>
+    <div class="box"><b>Now:</b> ${sizesTxt(m)}</div>
+    <div class="list" style="margin-top:6px">${rows.length?rows.slice(0,300).map(r=>{const v=r.v,isO=r.id.startsWith('mv_o_');
+      const what=isO?`Order <b>${esc(v.ref||'')}</b>${v.cust?' · '+esc(v.cust):''}`:(RLABEL[v.r]||esc(v.r||'Change'));
+      const canUndo=!isO&&v.r!=='start'&&v.r!=='undo'&&!undone.has(r.id);
+      return`<div class="card" style="padding:10px 14px"><div class="row" style="justify-content:space-between;align-items:flex-start"><div style="min-width:0"><div style="font-weight:650">${what}</div>
+        <div class="hint" style="margin:2px 0 0">${v.at?new Date(v.at).toLocaleString('fr-DZ',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}${v.by&&!isO?' · '+esc(v.by):''}${undone.has(r.id)?' · undone':''}</div></div>
+        <div style="text-align:right">${fmt(r.d)}</div></div>${canUndo?`<button class="btn sm ghost" style="margin-top:6px" onclick="undoMove('${r.id}','${mid}')">Undo this change</button>`:''}</div>`}).join(''):'<div class="hint">No lines yet.</div>'}</div>`);
+}
+function undoMove(id,mid){const v=(S.mv||{})[id];if(!v||!confirm('Undo this change? The opposite change is added to the history.'))return;
+  const e={};for(const x in v.e)e[x]=-v.e[x];addMove('mv_'+uid(),{e,r:'undo',ref:id});save();render();openHistory(mid);toast('Change undone')}
 function delModel(){
   const used=S.ships.filter(s=>s.modelId===edit.id).length;
   if(!confirm(`Delete “${edit.name}”?`+(used?` ${used} delivery record(s) will stay but become unlinked.`:'')))return;
@@ -2376,7 +2517,8 @@ function saveShip(id){
 function delShip(id){
   const s=S.ships.find(x=>x.id===id);
   if(!confirm('Delete this delivery record?'+(s.stockTaken&&s.cat!=='delivered'?' The pair will be put back in stock.':'')))return;
-  if(s.cat!=='delivered')giveBack(s);S.ships=S.ships.filter(x=>x.id!==id);save();closeSheet();
+  if(s.cat!=='delivered')giveBack(s);else if(ledgerOn()&&s.stockTaken&&s.modelId)addMove('mv_'+uid(),{e:{[effKey(s.modelId,s.size)]:-(s.qty||1)},r:'sold order deleted',ref:s.tracking||''});
+  S.ships=S.ships.filter(x=>x.id!==id);save();closeSheet();
 }
 
 
@@ -2591,6 +2733,7 @@ if(!window.__RESCUE)(async()=>{
       S.ships=S.ships.filter(x=>x.source!=='zr');S.alerts=(S.alerts||[]).filter(a=>!gone.has(a.tracking));}
     S.settings.zrGone=1;S.sync.settingsDirty=true;save();
   }
+  setInterval(()=>{if(!ledgerOn())ledgerStart()},20000);
   setTheme(getTheme());matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(getTheme()==='auto')setTheme('auto')});
   render();autoSync();
   const builtIn=window.URBAN_DRIP_FIREBASE;
